@@ -6,6 +6,7 @@ $fine = q_one('SELECT f.fine_id, f.offence_type, f.fine_amount, f.location, f.fi
                FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id WHERE f.fine_id=?', [$fineId]);
 if (!$fine || (int) $fine['owner_id'] !== $user['user_id']) { flash('Fine not found'); redirect('/citizen.php'); }
 if ($fine['fine_status'] !== 'UNPAID') { flash('Only unpaid fines can be contested'); redirect('/citizen.php'); }
+if (q_one('SELECT contest_id FROM contests WHERE fine_id=?', [$fineId])) { flash('This fine has already been contested once'); redirect('/citizen.php'); }
 if (is_overdue($fine)) { flash('The ' . FINE_DAYS . '-day window has passed, so this fine can no longer be contested'); redirect('/citizen.php'); }
 
 $err = ''; $reason = '';

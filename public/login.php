@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../lib/app.php';
 require_once __DIR__ . '/../lib/demo_foreign.php';
+require_once __DIR__ . '/../lib/paystack.php';
 
 if ($u = current_user()) redirect(dashboard_for($u['role']));
 
@@ -61,19 +62,22 @@ render_header('Sign in · GhanaFinePay');
     <label class="field"><span>Phone</span><input class="input" name="phone" id="phone" required value="<?= e($form['phone']) ?>" placeholder="024XXXXXXX or +228..." inputmode="tel"></label>
     <label class="field"><span>Password</span><input class="input" name="password" id="password" required type="password" placeholder="Your password"></label>
     <button class="btn btn-primary btn-block">Sign in</button>
+    <?php if (demo_mode()): ?>
     <div class="demo">Demo: <button type="button" id="fillDemo">Fill <span id="demoRole"><?= e($form['role']) ?></span> login</button></div>
     <div class="demo" id="foreignDemo"<?= $form['role'] === 'citizen' ? '' : ' style="display:none"' ?>>Foreign national:
       <?php foreach (DEMO_FOREIGN as $cc => $d): ?><button type="button" data-phone="<?= e($d['phone']) ?>"><?= e(ECOWAS_COUNTRIES[$cc]) ?></button> <?php endforeach; ?></div>
+    <?php endif; ?>
     <p class="sub" style="margin-top:16px;margin-bottom:0">No account? <a class="link" href="<?= u('/signup.php') ?>">Create one</a></p>
   </form>
 </div>
 <script>
 (function(){
-  var demo = <?= json_encode($demo) ?>, role = document.getElementById('role');
+  var demo = <?= json_encode(demo_mode() ? $demo : []) ?>, role = document.getElementById('role');
   document.querySelectorAll('.seg button').forEach(function(b){
     b.addEventListener('click', function(){
       document.querySelectorAll('.seg button').forEach(function(x){ x.classList.remove('on'); });
       b.classList.add('on'); role.value = b.dataset.role;
+      if (!document.getElementById('fillDemo')) return;
       document.getElementById('demoRole').textContent = role.value;
       document.getElementById('foreignDemo').style.display = role.value === 'citizen' ? '' : 'none';
     });
@@ -84,7 +88,8 @@ render_header('Sign in · GhanaFinePay');
       document.getElementById('password').value = '123456';
     });
   });
-  document.getElementById('fillDemo').addEventListener('click', function(){
+  var fill = document.getElementById('fillDemo');
+  if (fill) fill.addEventListener('click', function(){
     document.getElementById('phone').value = demo[role.value];
     document.getElementById('password').value = '123456';
   });

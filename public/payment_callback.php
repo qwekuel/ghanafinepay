@@ -20,7 +20,7 @@ if (!preg_match('/^PSK\d+$/', $reference)) {
         try {
             $r = paystack_settle($reference);
             if (isset($r['code'])) { $status = 'error'; $error = $r['error']; }
-            elseif (in_array($r['status'], ['success', 'failed', 'abandoned'], true)) $status = $r['status'];
+            elseif (in_array($r['status'], ['success', 'failed', 'abandoned', 'review'], true)) $status = $r['status'];
             else $status = ($tries + 1 < 12) ? 'checking' : 'pending'; // still processing, e.g. MoMo prompt not yet approved
         } catch (Throwable $ex) {
             error_log($ex->getMessage());
@@ -31,6 +31,7 @@ if (!preg_match('/^PSK\d+$/', $reference)) {
 
 $text = [
     'checking' => ['Confirming your payment…', 'Please wait while we check with Paystack. Approve the prompt on your phone if you see one.'],
+    'review' => ['Payment received, needs review', 'Your fine could not be marked PAID because its status changed. Keep your reference and contact support about a refund.'],
     'success' => ['Payment received', 'Your fine is now marked PAID. You can view the receipt on your dashboard.'],
     'failed' => ['Payment failed', 'You have not been charged for this fine. Please try again.'],
     'abandoned' => ['Payment not completed', 'The payment was cancelled or not finished. Your fine is still unpaid.'],

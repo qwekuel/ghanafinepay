@@ -17,6 +17,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $p = q_one("SELECT p.fine_id, p.momo_phone, p.amount_paid FROM payments p WHERE p.payment_id=? AND p.payment_status='PENDING' AND p.momo_txn_ref NOT LIKE 'PSK%' FOR UPDATE", [$paymentId]);
             if (!$p) { $pdo->rollBack(); flash('Payment not found or already verified'); redirect('/officer.php'); }
+            $fine = q_one('SELECT fine_status FROM fines WHERE fine_id=? FOR UPDATE', [$p['fine_id']]);
+            if ($fine['fine_status'] !== 'PENDING') { // already settled or changed: never pay a fine twice
+                q("UPDATE payments SET payment_status='FAILED', verified_by=?, verified_at=NOW() WHERE payment_id=?", [$uid, $paymentId]);
+                audit($uid, 'CLOSE_STALE_PAYMENT', 'payments', $paymentId);
+                $pdo->commit();
+                flash("Not verified: the fine is already {$fine['fine_status']}. If money was received, refund it.");
+                redirect('/officer.php');
+            }
             q("UPDATE payments SET payment_status='PAID', verified_by=?, verified_at=NOW() WHERE payment_id=?", [$uid, $paymentId]);
             q("UPDATE fines SET fine_status='PAID' WHERE fine_id=?", [$p['fine_id']]);
             audit($uid, 'VERIFY_PAYMENT', 'payments', $paymentId);
@@ -26,6 +34,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $ex) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             error_log($ex->getMessage()); flash('Verify failed');
+        }
+        redirect('/officer.php');
+    }
+
+    // ---- reject a manual MoMo payment that never arrived
+    if ($action === 'reject_payment') {
+        $paymentId = (int) ($_POST['payment_id'] ?? 0);
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            $p = q_one("SELECT p.fine_id, p.momo_phone FROM payments p WHERE p.payment_id=? AND p.payment_status='PENDING' AND p.momo_txn_ref NOT LIKE 'PSK%' FOR UPDATE", [$paymentId]);
+            if (!$p) { $pdo->rollBack(); flash('Payment not found or already handled'); redirect('/officer.php'); }
+            q("UPDATE payments SET payment_status='FAILED', verified_by=?, verified_at=NOW() WHERE payment_id=?", [$uid, $paymentId]);
+            q("UPDATE fines SET fine_status='UNPAID' WHERE fine_id=? AND fine_status='PENDING'", [$p['fine_id']]);
+            audit($uid, 'REJECT_PAYMENT', 'payments', $paymentId);
+            $pdo->commit();
+            send_sms($p['momo_phone'], 'GhanaFinePay: your Mobile Money payment could not be confirmed. Your fine is still unpaid. Please sign in and try again.', (int) $p['fine_id']);
+            flash('Payment rejected. The fine is unpaid again.');
+        } catch (Throwable $ex) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log($ex->getMessage()); flash('Reject failed');
         }
         redirect('/officer.php');
     }
@@ -123,8 +152,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($plate === '' || $form['location'] === '') $formErr = 'plate_number and location required';
         elseif (!plate_kind($plate, $foreign)) $formErr = $foreign ? 'Foreign plate: 3-12 letters/digits with at least one of each' : PLATE_HELP . '. For a foreign plate tick the box';
         elseif (!$offence) $formErr = 'Invalid offence - must be one of the official offences';
-        elseif (is_nan($amount) || $amount < $offence['min'] || $amount > $offence['max'])
-            $formErr = "Amount GH¢{$form['fine_amount']} out of range GH¢{$offence['min']}-{$offence['max']}. Jail: {$offence['jail']}";
+        elseif (is_nan($amount) || $amount < max(1, $offence['min']) || $amount > $offence['max'])
+            $formErr = "Amount GH¢{$form['fine_amount']} out of range GH¢" . max(1, $offence['min']) . "-{$offence['max']}. Jail: {$offence['jail']}";
         else {
             $pdo = db();
             $pdo->beginTransaction();
@@ -211,12 +240,12 @@ render_header('Officer desk · GhanaFinePay', $user);
         <select class="input" name="offence_type" id="offence" required>
           <option value="">Select offence…</option>
           <?php foreach ($offences as $o): ?>
-            <option value="<?= e($o['name']) ?>" data-min="<?= $o['min'] ?>" data-max="<?= $o['max'] ?>" data-jail="<?= e($o['jail']) ?>" <?= $form['offence_type'] === $o['name'] ? 'selected' : '' ?>><?= e($o['name']) ?></option>
+            <option value="<?= e($o['name']) ?>" data-min="<?= max(1, $o['min']) ?>" data-max="<?= $o['max'] ?>" data-jail="<?= e($o['jail']) ?>" <?= $form['offence_type'] === $o['name'] ? 'selected' : '' ?>><?= e($o['name']) ?></option>
           <?php endforeach; ?>
         </select></label>
       <div class="grid2">
         <label class="field"><span>Location</span><input class="input" name="location" required value="<?= e($form['location']) ?>"></label>
-        <label class="field"><span id="amtLabel"><?= $sel ? "Amount (GH¢{$sel['min']}-{$sel['max']})" : 'Amount (GH¢)' ?></span><input class="input" name="fine_amount" type="number" step="0.01" required value="<?= e($form['fine_amount']) ?>"></label>
+        <label class="field"><span id="amtLabel"><?= $sel ? "Amount (GH¢" . max(1, $sel['min']) . "-{$sel['max']})" : 'Amount (GH¢)' ?></span><input class="input" name="fine_amount" type="number" step="0.01" required value="<?= e($form['fine_amount']) ?>"></label>
       </div>
       <p class="meta" id="jail" style="margin-bottom:12px"><?= $sel ? 'Jail risk: ' . e($sel['jail']) : '' ?></p>
       <p class="meta" style="margin-bottom:12px">The owner gets an SMS and has <?= FINE_DAYS ?> days to pay or contest.</p>
@@ -228,7 +257,7 @@ render_header('Officer desk · GhanaFinePay', $user);
       <?php foreach ($pending as $p): ?>
         <div class="row">
           <div><b><?= e($p['plate_number']) ?> · <?= e(money($p['amount_paid'])) ?></b><div class="meta"><?= e($p['momo_network']) ?> <?= e($p['momo_phone']) ?></div></div>
-          <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="verify"><input type="hidden" name="payment_id" value="<?= (int) $p['payment_id'] ?>"><button class="btn btn-primary">Verify</button></form>
+          <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="payment_id" value="<?= (int) $p['payment_id'] ?>"><div class="btn-row"><button class="btn btn-primary" name="action" value="verify">Verify</button><button class="btn" name="action" value="reject_payment">Reject</button></div></form>
         </div>
       <?php endforeach; ?>
     </div>
@@ -268,7 +297,7 @@ render_header('Officer desk · GhanaFinePay', $user);
     <?php if (!$overdue): ?><p class="empty">Nothing overdue.</p><?php endif; ?>
     <?php foreach ($overdue as $o): ?>
       <div class="row">
-        <div><b><?= e($o['plate_number']) ?> · <?= e(money($o['fine_amount'])) ?></b> <span class="badge OVERDUE">OVERDUE <?= abs((int) days_left($o['due_date'], $now)) ?>d</span>
+        <div><b><?= e($o['plate_number']) ?> · <?= e(money($o['fine_amount'])) ?></b> <span class="badge OVERDUE">OVERDUE <?= max(1, abs((int) days_left($o['due_date'], $now))) ?>d</span>
           <div class="meta"><?= e($o['offence_type']) ?> · was due <?= e(fmt_date($o['due_date'])) ?></div></div>
         <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="refer_court"><input type="hidden" name="fine_id" value="<?= (int) $o['fine_id'] ?>"><button class="btn">Refer to court</button></form>
       </div>

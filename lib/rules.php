@@ -41,7 +41,7 @@ function days_left(?string $due, ?string $now = null): ?int {
 }
 function fmt_date(?string $d): string { return $d ? date('j M Y', strtotime($d)) : '-'; }
 function is_overdue(array $fine, ?string $now = null): bool {
-    return $fine['fine_status'] === 'UNPAID' && ($d = days_left($fine['due_date'] ?? null, $now)) !== null && $d < 0;
+    return $fine['fine_status'] === 'UNPAID' && !empty($fine['due_date']) && strtotime($fine['due_date']) < strtotime($now ?? db_now());
 }
 
 // ---- fines ----------------------------------------------------------------

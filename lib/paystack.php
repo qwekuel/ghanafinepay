@@ -103,18 +103,22 @@ function paystack_settle(string $reference): array {
         if (!$lock) { $pdo->rollBack(); return ['status' => 'success', 'payment_id' => (int) $pay['payment_id']]; } // webhook and redirect raced
         $fine = q_one('SELECT fine_status FROM fines WHERE fine_id=? FOR UPDATE', [$pay['fine_id']]);
         q("UPDATE payments SET payment_status='PAID', verified_at=NOW() WHERE payment_id=?", [$pay['payment_id']]);
-        if ($fine['fine_status'] === 'PAID') {
-            // Fine already settled by another payment: flag this one for a refund.
+        $payable = in_array($fine['fine_status'], ['UNPAID', 'PENDING'], true);
+        if (!$payable) {
+            // Fine already settled, cancelled, contested or in court: leave it alone and flag the money for review/refund.
             q('INSERT INTO audit_logs (action, table_name, record_id, details) VALUES (?,?,?,?)',
-                ['DUPLICATE_PAYMENT', 'payments', $pay['payment_id'], json_encode(['reference' => $reference])]);
+                [$fine['fine_status'] === 'PAID' ? 'DUPLICATE_PAYMENT' : 'PAYMENT_NEEDS_REVIEW', 'payments', $pay['payment_id'], json_encode(['reference' => $reference])]);
         } else {
             q("UPDATE fines SET fine_status='PAID' WHERE fine_id=?", [$pay['fine_id']]);
+            // Close any manual MoMo claim on the same fine so it cannot be verified as a second payment.
+            q("UPDATE payments SET payment_status='FAILED' WHERE fine_id=? AND payment_status='PENDING' AND momo_txn_ref NOT LIKE 'PSK%'", [$pay['fine_id']]);
             q('INSERT INTO audit_logs (action, table_name, record_id, details) VALUES (?,?,?,?)',
                 ['PAYSTACK_PAYMENT', 'payments', $pay['payment_id'], json_encode(['reference' => $reference, 'channel' => $tx['channel'] ?? null])]);
         }
         $pdo->commit();
         $ph = q_one('SELECT momo_phone FROM payments WHERE payment_id=?', [$pay['payment_id']]);
-        if ($ph && $fine['fine_status'] !== 'PAID') send_sms($ph['momo_phone'], 'GhanaFinePay: payment of ' . money($pay['amount_paid']) . ' received. Your fine is PAID. Thank you.', (int) $pay['fine_id']);
+        if (!$payable && $fine['fine_status'] !== 'PAID') return ['status' => 'review', 'payment_id' => (int) $pay['payment_id']];
+        if ($ph && $payable) send_sms($ph['momo_phone'], 'GhanaFinePay: payment of ' . money($pay['amount_paid']) . ' received. Your fine is PAID. Thank you.', (int) $pay['fine_id']);
         return ['status' => 'success', 'payment_id' => (int) $pay['payment_id']];
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
 }

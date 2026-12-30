@@ -15,8 +15,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $phone = trim((string) ($_POST['momo_phone'] ?? ''));
     $network = strtoupper((string) ($_POST['momo_network'] ?? 'MTN'));
-    if (!in_array($network, ['MTN', 'TELECEL', 'AIRTELTIGO'], true)) $error = 'Network must be MTN, VODAFONE or AIRTELTIGO';
-    elseif (!preg_match('/^0\d{9}$/', $phone)) $error = 'MoMo phone must be 10 digits e.g. 0241234567';
+    if (!in_array($network, ['MTN', 'TELECEL', 'AIRTELTIGO'], true)) $error = 'Network must be MTN, TELECEL or AIRTELTIGO';
+    elseif (!preg_match('/^0(20|50|24|54|27|57|26|56|23|53|28|55|59)\d{7}$/', $phone)) $error = 'MoMo phone must be 10 digits e.g. 0241234567';
     else {
         $txn = 'MOMO' . (int) (microtime(true) * 1000) . random_int(0, 999);
         $receipt = 'RCP' . (int) (microtime(true) * 1000);

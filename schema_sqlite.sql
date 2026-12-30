@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS fines (
 CREATE TABLE IF NOT EXISTS payments (
   payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
   fine_id INTEGER NOT NULL REFERENCES fines(fine_id),
-  momo_network TEXT NOT NULL DEFAULT 'MTN' CHECK (momo_network IN ('MTN','VODAFONE','AIRTELTIGO')),
+  momo_network TEXT NOT NULL DEFAULT 'MTN' CHECK (momo_network IN ('MTN','VODAFONE','TELECEL','AIRTELTIGO')),
   momo_txn_ref TEXT NOT NULL UNIQUE,
   momo_phone TEXT NOT NULL,
   amount_paid REAL NOT NULL,

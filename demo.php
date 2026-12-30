@@ -53,7 +53,7 @@ $paid = $fine($v1, 'JAYWALKING', 'JAYWALKING/REFUSING TO USE A FOOTBRIDGE', 'Kwa
 $pay($paid, 'PSK1700000000001', '0242222222', 40, 'PAID', 'RCP1700000000001', null);
 // Efua: pending manual payment waiting for an officer; one camera fine
 $pf = $fine($v2, 'REDLIGHT', 'JUMPING A RED LIGHT', 'Achimota Interchange', 240, 'PENDING', 'OFFICER', $kofi, 1, 2);
-$pay($pf, 'MOMO1700000000002', '0245550101', 240, 'PENDING', 'RCP1700000000002', null, 'VODAFONE');
+$pay($pf, 'MOMO1700000000002', '0245550101', 240, 'PENDING', 'RCP1700000000002', null, 'TELECEL');
 $fine($v2, 'SPEEDING', 'SPEEDING (Camera)', 'Tetteh Quarshie', 120, 'UNPAID', 'ANPR', null, 2, 5);
 // Another pending for the officer queue
 $pf2 = $fine($v5, 'DOUBLE_PARK', 'IMPROPER/DOUBLE PARKING', 'Osu Oxford Street', 150, 'PENDING', 'OFFICER', $ama, 1, 1);

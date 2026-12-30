@@ -43,7 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'payst
 }
 
 $fines = q_all('SELECT f.*, v.plate_number,
-                  (SELECT payment_id FROM payments p WHERE p.fine_id=f.fine_id ORDER BY payment_id DESC LIMIT 1) AS payment_id
+                  (SELECT payment_id FROM payments p WHERE p.fine_id=f.fine_id AND p.payment_status=\'PAID\' ORDER BY payment_id DESC LIMIT 1) AS payment_id,
+                  (SELECT COUNT(*) FROM contests c WHERE c.fine_id=f.fine_id) AS contested
                 FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id
                 WHERE v.owner_id=? AND f.fine_status <> "REVIEW" ORDER BY f.created_at DESC', [$user['user_id']]);
 
@@ -83,7 +84,7 @@ $first = explode(' ', trim($user['full_name']))[0];
               <input type="hidden" name="action" value="paystack"><input type="hidden" name="fine_id" value="<?= (int) $f['fine_id'] ?>">
               <button class="btn btn-primary">Pay with Paystack</button></form>
             <a class="btn" href="<?= u('/momo.php?fine_id=') ?><?= (int) $f['fine_id'] ?>">Manual MoMo</a>
-            <?php if (!$od): ?><a class="btn" href="<?= u('/contest.php?fine_id=') ?><?= (int) $f['fine_id'] ?>">Contest</a><?php endif; ?>
+            <?php if (!$od && !$f['contested']): ?><a class="btn" href="<?= u('/contest.php?fine_id=') ?><?= (int) $f['fine_id'] ?>">Contest</a><?php endif; ?>
           <?php elseif ($f['fine_status'] === 'CONTESTED'): ?>
             <span class="meta">Contest under review by an officer</span>
           <?php elseif ($f['fine_status'] === 'CANCELLED'): ?>

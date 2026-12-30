@@ -1,0 +1,14 @@
+# Secrets: never upload
+.env
+
+# Local database, lock files and logs
+data/*
+!data/.htaccess
+*.sqlite
+*.log
+
+# Editor and system files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
