@@ -1,0 +1,4 @@
+# Apache: send /api/* to the JSON router
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^api/ api/index.php [L]

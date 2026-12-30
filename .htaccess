@@ -1,0 +1,5 @@
+# Project folder inside XAMPP's htdocs: only public/ should be reachable from the browser.
+Options -Indexes
+<FilesMatch "(^\.|\.(sql|md|sh|sqlite|lock|example|json|log)$|^(seed|demo)\.php$)">
+    Require all denied
+</FilesMatch>
