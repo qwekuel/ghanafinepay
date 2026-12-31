@@ -20,6 +20,7 @@ services:
       DB_NAME: ghanafinepay
       APP_URL: http://localhost:8080
       DEMO_MODE: "1"
+      PILOT_SHOW_CODES: "1"
       ANPR_API_KEY: local-camera-key
     depends_on:
       db: { condition: service_healthy }

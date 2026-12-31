@@ -100,6 +100,11 @@ function seed_sample(): bool {
     // SMS outbox samples
     foreach ([['+233242222222', 'GhanaFinePay: fine GH¢200.00 (SPEEDING) on GT-1234-22. Pay or contest within 14 days.', 'LOGGED'], ['+233242222223', 'GhanaFinePay: your contest was received.', 'LOGGED']] as [$to, $m, $st])
         q('INSERT INTO sms_log (to_phone, message, status) VALUES (?,?,?)', [$to, $m, $st]);
+    q('UPDATE users SET phone_verified_at=NOW()');
+    // One plate request waiting for an officer
+    $yaw = $ins('Yaw Test', '0242222224', 'GHA-000000004', 'citizen', null);
+    q('UPDATE users SET phone_verified_at=NOW() WHERE user_id=?', [$yaw]);
+    q("INSERT INTO ownership_claims (user_id, vehicle_id, vehicle_type) VALUES (?,?,'private')", [$yaw, $v3]);
     db()->commit();
     return true;
 }

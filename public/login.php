@@ -12,23 +12,33 @@ $form = ['phone' => '', 'role' => 'citizen'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
-    $phone = trim((string) ($_POST['phone'] ?? ''));
-    if (str_starts_with($phone, '+')) $phone = preg_replace('/[\s-]+/', '', $phone); // "+228 90 12 34 56" works too
+    $phone = normalize_phone((string) ($_POST['phone'] ?? ''));
     $password = (string) ($_POST['password'] ?? '');
     $role = (string) ($_POST['role'] ?? '');
     $form = ['phone' => $phone, 'role' => isset($roles[$role]) ? $role : 'citizen'];
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 
     $user = q_one('SELECT * FROM users WHERE phone=? AND is_active=1', [$phone]);
-    // Same message for unknown phone / wrong password (no account enumeration)
-    if ($phone === '' || $password === '' || !$user || !password_verify($password, $user['password_hash'])) {
-        $error = 'Invalid phone or password';
+    // Same message for unknown phone, wrong password and locked account (no account enumeration)
+    $bad = 'Invalid phone or password. After 5 wrong tries an account is locked for 15 minutes.';
+    if (ip_blocked($ip) || ($user && is_locked($user))) {
+        $error = $bad;
+    } elseif ($phone === '' || $password === '' || !$user || !password_verify($password, $user['password_hash'])) {
+        record_failure($user, $ip);
+        $error = $bad;
     } elseif ($role !== '' && $user['role'] !== $role) {
         $error = "This account is {$user['role']}, not $role. Choose the correct role.";
+    } elseif (!$user['phone_verified_at']) {
+        session_regenerate_id(true);
+        $_SESSION['verify_uid'] = (int) $user['user_id'];
+        send_code($user, 'VERIFY');
+        redirect('/verify.php');
+    } elseif ($user['totp_secret']) {
+        session_regenerate_id(true);
+        $_SESSION['two_factor_uid'] = (int) $user['user_id'];
+        redirect('/two_factor.php');
     } else {
-        $veh = q_one('SELECT plate_number FROM vehicles WHERE owner_id=? LIMIT 1', [$user['user_id']]);
-        audit((int) $user['user_id'], 'LOGIN', null, null, ['role' => $user['role']], $_SERVER['REMOTE_ADDR'] ?? null);
-        log_in($user, $veh['plate_number'] ?? null);
-        redirect(dashboard_for($user['role']));
+        finish_login($user);
     }
 }
 
@@ -67,7 +77,7 @@ render_header('Sign in · GhanaFinePay');
     <div class="demo" id="foreignDemo"<?= $form['role'] === 'citizen' ? '' : ' style="display:none"' ?>>Foreign national:
       <?php foreach (DEMO_FOREIGN as $cc => $d): ?><button type="button" data-phone="<?= e($d['phone']) ?>"><?= e(ECOWAS_COUNTRIES[$cc]) ?></button> <?php endforeach; ?></div>
     <?php endif; ?>
-    <p class="sub" style="margin-top:16px;margin-bottom:0">No account? <a class="link" href="<?= u('/signup.php') ?>">Create one</a></p>
+    <p class="sub" style="margin-top:16px;margin-bottom:0"><a class="link" href="<?= u('/forgot.php') ?>">Forgot password?</a> · No account? <a class="link" href="<?= u('/signup.php') ?>">Create one</a></p>
   </form>
 </div>
 <script>

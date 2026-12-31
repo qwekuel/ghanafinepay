@@ -25,6 +25,7 @@
     <span class="chip <?= e($user['role']) ?>"><?= e($label) ?></span>
     <div class="avatar"><?= e(mb_substr($user['full_name'] ?: '?', 0, 1)) ?></div>
     <div><b><?= e($user['full_name']) ?></b><small><?= e($user['phone']) ?></small></div>
+    <a class="btn" href="<?= u('/account.php') ?>">Account</a>
     <form method="post" action="<?= u('/logout.php') ?>" style="display:inline"><?= csrf_field() ?><button class="btn">Log out</button></form>
   </div>
 </header>

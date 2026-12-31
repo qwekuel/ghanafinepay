@@ -16,16 +16,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $form['ghana_card'] = strtoupper(preg_replace('/\s+/', '', $form['ghana_card']));
         $form['officer_badge'] = strtoupper($form['officer_badge']);
         $password = (string) ($_POST['password'] ?? '');
+        $form['phone'] = normalize_phone($form['phone']);
         if ($form['full_name'] === '') $err = 'Full name is required';
         elseif (!preg_match('/^0\d{9}$/', $form['phone'])) $err = 'Phone must be 10 digits, e.g. 0241234567';
         elseif (!preg_match('/^GHA-\d{9,}$/', $form['ghana_card'])) $err = 'Ghana Card format GHA-XXXXXXXXX';
         elseif (!preg_match('/^[A-Z0-9]{3,20}$/', $form['officer_badge'])) $err = 'Badge number: 3-20 letters/digits, e.g. PILOT004';
-        elseif (strlen($password) < 6) $err = 'Password min 6 characters';
+        elseif ($problem = password_problem($password)) $err = $problem;
         elseif (q_one('SELECT user_id FROM users WHERE phone=? OR ghana_card=? OR officer_badge=?', [$form['phone'], $form['ghana_card'], $form['officer_badge']]))
             $err = 'That phone, Ghana Card or badge number is already in use';
         else {
             try {
-                q("INSERT INTO users (full_name, phone, ghana_card, password_hash, role, officer_badge) VALUES (?,?,?,?,'officer',?)",
+                q("INSERT INTO users (full_name, phone, ghana_card, password_hash, role, officer_badge, phone_verified_at, must_change_password) VALUES (?,?,?,?,'officer',?,NOW(),TRUE)",
                     [$form['full_name'], $form['phone'], $form['ghana_card'], password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]), $form['officer_badge']]);
                 audit($user['user_id'], 'ADD_OFFICER', 'users', (int) db()->lastInsertId(), ['badge' => $form['officer_badge']]);
                 flash("Officer {$form['full_name']} added. They sign in with {$form['phone']}.");
@@ -42,6 +43,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         q("UPDATE users SET is_active=? WHERE user_id=? AND role='officer'", [$active, $id]);
         audit($user['user_id'], $active ? 'ENABLE_OFFICER' : 'DISABLE_OFFICER', 'users', $id);
         flash($active ? 'Officer re-enabled' : 'Officer disabled. They can no longer sign in.');
+        redirect('/admin.php?tab=officers');
+    }
+
+    if ($action === 'reset_2fa') {
+        $id = (int) ($_POST['user_id'] ?? 0);
+        q("UPDATE users SET totp_secret=NULL, failed_logins=0, locked_until=NULL, session_version=session_version+1 WHERE user_id=? AND role='officer'", [$id]);
+        audit($user['user_id'], 'RESET_2FA', 'users', $id);
+        flash('Two-step sign-in reset and account unlocked');
         redirect('/admin.php?tab=officers');
     }
 
@@ -136,7 +145,7 @@ render_header('Overview · GhanaFinePay', $user);
         <label class="field"><span>Badge number</span><input class="input" name="officer_badge" required placeholder="PILOT004" value="<?= e($form['officer_badge']) ?>"></label>
       </div>
       <label class="field"><span>Ghana Card</span><input class="input" name="ghana_card" required placeholder="GHA-123456789" value="<?= e($form['ghana_card']) ?>"></label>
-      <label class="field"><span>Temporary password</span><input class="input" name="password" type="password" required minlength="6" autocomplete="new-password"></label>
+      <label class="field"><span>Temporary password</span><input class="input" name="password" type="password" required minlength="8" autocomplete="new-password"></label>
       <button class="btn btn-primary btn-block">Add officer</button>
     </form>
     <div class="glass pad">
@@ -147,6 +156,7 @@ render_header('Overview · GhanaFinePay', $user);
           <div><b><?= e($o['full_name']) ?></b><?= $o['is_active'] ? '' : ' <span class="badge CANCELLED">DISABLED</span>' ?>
             <div class="meta"><?= e($o['officer_badge'] ?? '-') ?> · <?= e($o['phone']) ?> · <?= (int) $o['issued'] ?> fines issued</div></div>
           <form method="post" action="<?= e(u('/admin.php?tab=officers')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="toggle_officer"><input type="hidden" name="user_id" value="<?= (int) $o['user_id'] ?>"><input type="hidden" name="active" value="<?= $o['is_active'] ? 0 : 1 ?>"><button class="btn"><?= $o['is_active'] ? 'Disable' : 'Enable' ?></button></form>
+          <form method="post" action="<?= e(u('/admin.php?tab=officers')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="reset_2fa"><input type="hidden" name="user_id" value="<?= (int) $o['user_id'] ?>"><button class="btn" title="For a lost phone or a locked account">Reset sign-in</button></form>
         </div>
       <?php endforeach; ?>
     </div>

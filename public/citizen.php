@@ -49,6 +49,8 @@ $fines = q_all('SELECT f.*, v.plate_number,
                 WHERE v.owner_id=? AND f.fine_status <> "REVIEW" ORDER BY f.created_at DESC', [$user['user_id']]);
 
 $now = db_now();
+$plates = array_column(q_all('SELECT plate_number FROM vehicles WHERE owner_id=?', [$user['user_id']]), 'plate_number');
+$waiting = array_column(q_all("SELECT v.plate_number FROM ownership_claims c JOIN vehicles v ON c.vehicle_id=v.vehicle_id WHERE c.user_id=? AND c.status='PENDING'", [$user['user_id']]), 'plate_number');
 $owed = 0.0; $counts = ['UNPAID' => 0, 'PENDING' => 0, 'PAID' => 0, 'COURT' => 0, 'CONTESTED' => 0, 'CANCELLED' => 0];
 foreach ($fines as $f) {
     if ($f['fine_status'] === 'UNPAID') $owed += (float) $f['fine_amount'];
@@ -60,7 +62,8 @@ $first = explode(' ', trim($user['full_name']))[0];
 ?>
 <div class="wrap">
   <h1 class="title">Hello, <?= e($first) ?></h1>
-  <p class="lead"><?= $user['plate_number'] ? 'Vehicle ' . e($user['plate_number']) : 'Your fines and payments' ?></p>
+  <p class="lead"><?= $plates ? 'Vehicle ' . e(implode(', ', $plates)) : 'Your fines and payments' ?></p>
+  <?php if ($waiting): ?><div class="glass pad" style="margin-bottom:14px">Waiting for an officer to approve: <b><?= e(implode(', ', $waiting)) ?></b>. Fines appear here after approval.</div><?php endif; ?>
   <div class="stats">
     <div class="glass stat hl"><span>AMOUNT DUE</span><b><?= e(money($owed)) ?></b></div>
     <div class="glass stat"><span>UNPAID</span><b><?= $counts['UNPAID'] ?></b></div>

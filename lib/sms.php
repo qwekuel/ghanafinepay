@@ -12,7 +12,7 @@ function sms_number(string $phone): string {
     return '+' . $d;
 }
 
-function send_sms(string $phone, string $message, ?int $fineId = null): string {
+function send_sms(string $phone, string $message, ?int $fineId = null, ?string $logAs = null): string {
     $to = sms_number($phone);
     $message = mb_substr('[PILOT TEST] ' . $message, 0, 460);
     $status = 'LOGGED'; $resp = 'No SMS provider configured: saved only';
@@ -42,7 +42,7 @@ function send_sms(string $phone, string $message, ?int $fineId = null): string {
         } catch (Throwable $e) { $status = 'FAILED'; $resp = substr($e->getMessage(), 0, 200); }
     }
     try {
-        q('INSERT INTO sms_log (fine_id, to_phone, message, status, provider_response) VALUES (?,?,?,?,?)', [$fineId, $to, $message, $status, $resp]);
+        q('INSERT INTO sms_log (fine_id, to_phone, message, status, provider_response) VALUES (?,?,?,?,?)', [$fineId, $to, $logAs ?? $message, $status, $resp]);
     } catch (Throwable $e) { error_log('sms_log insert failed: ' . $e->getMessage()); }
     return $status;
 }

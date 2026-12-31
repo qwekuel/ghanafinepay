@@ -38,6 +38,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('/officer.php');
     }
 
+    // ---- plate ownership requests
+    if ($action === 'approve_claim' || $action === 'reject_claim') {
+        $claimId = (int) ($_POST['claim_id'] ?? 0);
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            $c = q_one("SELECT c.user_id, c.vehicle_id, c.vehicle_type, v.plate_number, u.phone FROM ownership_claims c
+                        JOIN vehicles v ON c.vehicle_id=v.vehicle_id JOIN users u ON c.user_id=u.user_id
+                        WHERE c.claim_id=? AND c.status='PENDING' FOR UPDATE", [$claimId]);
+            if (!$c) { $pdo->rollBack(); flash('Request not found or already decided'); redirect('/officer.php'); }
+            $approve = $action === 'approve_claim';
+            q('UPDATE ownership_claims SET status=?, decided_by=?, decided_at=NOW() WHERE claim_id=?', [$approve ? 'APPROVED' : 'REJECTED', $uid, $claimId]);
+            if ($approve) {
+                q('UPDATE vehicles SET owner_id=?, vehicle_type=? WHERE vehicle_id=?', [$c['user_id'], $c['vehicle_type'], $c['vehicle_id']]);
+                q("UPDATE ownership_claims SET status='REJECTED', decided_by=?, decided_at=NOW() WHERE vehicle_id=? AND status='PENDING'", [$uid, $c['vehicle_id']]);
+            }
+            audit($uid, $approve ? 'APPROVE_CLAIM' : 'REJECT_CLAIM', 'ownership_claims', $claimId);
+            $pdo->commit();
+            send_sms($c['phone'], "GhanaFinePay: your request for plate {$c['plate_number']} was " . ($approve ? 'approved. Sign in to see its fines.' : 'not approved.'));
+            flash($approve ? 'Plate linked to the account' : 'Request rejected');
+        } catch (Throwable $ex) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log($ex->getMessage()); flash('Decision failed');
+        }
+        redirect('/officer.php');
+    }
+
     // ---- reject a manual MoMo payment that never arrived
     if ($action === 'reject_payment') {
         $paymentId = (int) ($_POST['payment_id'] ?? 0);
@@ -174,6 +201,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$claims = q_all("SELECT c.claim_id, v.plate_number, v.owner_id, u.full_name, u.phone, u.ghana_card,
+                   (SELECT COUNT(*) FROM fines f WHERE f.vehicle_id=c.vehicle_id) AS fines
+                 FROM ownership_claims c JOIN vehicles v ON c.vehicle_id=v.vehicle_id JOIN users u ON c.user_id=u.user_id
+                 WHERE c.status='PENDING' AND u.phone_verified_at IS NOT NULL ORDER BY c.claim_id");
 $now = db_now();
 $offences = offences();
 $pending = q_all("SELECT p.payment_id, p.momo_txn_ref, p.momo_phone, p.momo_network, p.amount_paid, p.created_at, f.offence_type, v.plate_number
@@ -261,6 +292,18 @@ render_header('Officer desk · GhanaFinePay', $user);
         </div>
       <?php endforeach; ?>
     </div>
+  </div>
+
+  <div class="glass pad" style="margin-bottom:16px">
+    <p class="sec">Plate ownership requests</p>
+    <?php if (!$claims): ?><p class="empty">No requests waiting.</p><?php endif; ?>
+    <?php foreach ($claims as $c): ?>
+      <div class="row">
+        <div><b><?= e($c['plate_number']) ?></b> · <?= e($c['full_name']) ?> <?= $c['owner_id'] ? '<span class="badge OVERDUE">HAS AN OWNER</span>' : '' ?>
+          <div class="meta"><?= e($c['ghana_card']) ?> · <?= e($c['phone']) ?> · <?= (int) $c['fines'] ?> fine(s) on this plate</div></div>
+        <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="claim_id" value="<?= (int) $c['claim_id'] ?>"><div class="btn-row"><button class="btn btn-primary" name="action" value="approve_claim">Approve</button><button class="btn" name="action" value="reject_claim">Reject</button></div></form>
+      </div>
+    <?php endforeach; ?>
   </div>
 
   <div class="glass pad" style="margin-bottom:16px">

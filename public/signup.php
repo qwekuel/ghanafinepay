@@ -25,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!valid_ecowas_card($f['ghana_card'])) $errors[] = 'ECOWAS card number: 6-20 letters/digits';
         else $idStore = $f['nationality'] . '-' . $f['ghana_card']; // country prefix keeps numbers from clashing across countries
     } else {
+        $f['phone'] = normalize_phone($f['phone']);
         if (!preg_match('/^(\+233|0)(20|50|24|54|27|57|26|56|23|53|28|55|59)\d{7}$/', $f['phone'])) $errors[] = 'Ghana phone required, e.g. 0241234567';
         if (!preg_match('/^GHA-\d{9,}$/', $f['ghana_card'])) $errors[] = 'Ghana Card format GHA-XXXXXXXXX';
     }
@@ -33,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$kind) $errors[] = $foreign ? 'Plate: 3-12 letters/digits, e.g. TG-4521-AB' : PLATE_HELP;
     if (!in_array($f['vehicle_type'], ['private', 'commercial', 'motorcycle'], true)) $f['vehicle_type'] = 'private';
     if ($kind === 'dealer' || $kind === 'foreign') $f['vehicle_type'] = $kind;
-    if (strlen($password) < 6) $errors[] = 'Password min 6 characters';
+    if ($problem = password_problem($password)) $errors[] = $problem;
     if ($password !== $confirm) $errors[] = "Passwords don't match";
 
     if (!$errors) {
@@ -45,25 +46,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($f['email'] !== '' && q_one('SELECT user_id FROM users WHERE email=?', [$f['email']])) {
                 $pdo->rollBack(); $errors[] = 'Email already exists';
             } else {
-                $veh = q_one('SELECT vehicle_id, owner_id FROM vehicles WHERE plate_number=?', [$f['plate_number']]);
-                if ($veh && $veh['owner_id']) {
-                    $pdo->rollBack(); $errors[] = 'Plate already registered to another owner';
-                } else {
-                    q("INSERT INTO users (full_name, phone, ghana_card, id_type, nationality, email, password_hash, role) VALUES (?,?,?,?,?,?,?,'citizen')",
-                        [$f['full_name'], $f['phone'], $idStore ?? $f['ghana_card'], $foreign ? 'ECOWAS_CARD' : 'GHANA_CARD', $foreign ? $f['nationality'] : 'GH', $f['email'] ?: null, password_hash($password, PASSWORD_BCRYPT, ['cost' => 12])]);
-                    $uid = (int) $pdo->lastInsertId();
-                    // If the plate was fined before signup, claim it
-                    if ($veh) q('UPDATE vehicles SET owner_id=?, vehicle_type=? WHERE vehicle_id=?', [$uid, $f['vehicle_type'], $veh['vehicle_id']]);
-                    else q('INSERT INTO vehicles (plate_number, owner_id, vehicle_type) VALUES (?,?,?)', [$f['plate_number'], $uid, $f['vehicle_type']]);
-                    audit($uid, 'REGISTER', 'users', $uid, ['phone' => $f['phone'], 'id_type' => $foreign ? 'ECOWAS_CARD' : 'GHANA_CARD', 'plate_number' => $f['plate_number']]);
-                    $pdo->commit();
-                    if ($veh) {
-                        $n = (int) q_one("SELECT COUNT(*) AS c FROM fines WHERE vehicle_id=? AND fine_status='UNPAID'", [$veh['vehicle_id']])['c'];
-                        if ($n > 0) send_sms($f['phone'], "GhanaFinePay: welcome. $n unpaid fine(s) on {$f['plate_number']}. Sign in to pay or contest within " . FINE_DAYS . ' days of issue.');
-                    }
-                    flash('Account created. Please sign in.');
-                    redirect('/login.php');
-                }
+                q("INSERT INTO users (full_name, phone, ghana_card, id_type, nationality, email, password_hash, role) VALUES (?,?,?,?,?,?,?,'citizen')",
+                    [$f['full_name'], $f['phone'], $idStore ?? $f['ghana_card'], $foreign ? 'ECOWAS_CARD' : 'GHANA_CARD', $foreign ? $f['nationality'] : 'GH', $f['email'] ?: null, hash_password($password)]);
+                $uid = (int) $pdo->lastInsertId();
+                // The plate is only linked after an officer approves the request
+                claim_plate($uid, $f['plate_number'], $f['vehicle_type'], $foreign);
+                audit($uid, 'REGISTER', 'users', $uid, ['phone' => $f['phone'], 'id_type' => $foreign ? 'ECOWAS_CARD' : 'GHANA_CARD', 'plate_number' => $f['plate_number']]);
+                $pdo->commit();
+                session_regenerate_id(true);
+                $_SESSION['verify_uid'] = $uid;
+                send_code(['user_id' => $uid, 'phone' => $f['phone']], 'VERIFY');
+                redirect('/verify.php');
             }
         } catch (Throwable $ex) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -110,7 +103,7 @@ render_header('Create account · GhanaFinePay');
         </select></label>
     </div>
     <div class="grid2">
-      <label class="field"><span>Password</span><input class="input" name="password" required type="password" placeholder="Min 6 characters"></label>
+      <label class="field"><span>Password</span><input class="input" name="password" required type="password" placeholder="8+ letters and numbers"></label>
       <label class="field"><span>Confirm</span><input class="input" name="confirm" required type="password"></label>
     </div>
     <label class="field" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="test_data" value="1" required><span style="margin:0">This is a test pilot. I am using invented details, not my real name, ID, phone or plate.</span></label>

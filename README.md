@@ -45,6 +45,12 @@ curl -X POST http://localhost:8080/api/anpr/detect -H "Content-Type: application
   -d '{"plate_number":"GT-1234-22","location":"Test road"}'
 ```
 
+## Account security
+- Phone confirmed by one-time code; password reset the same way. In the pilot the code is shown on screen (`PILOT_SHOW_CODES=1`).
+- 5 wrong passwords lock an account for 15 minutes. Sessions end after 30 idle minutes and on password change.
+- Staff can turn on two-step sign-in (authenticator app); `REQUIRE_STAFF_2FA=1` makes it compulsory. Lost phone: `php reset-2fa.php <phone>`.
+- A plate is linked to an account only after an officer approves the request.
+
 ## Known limits
-Plate ownership and phone numbers are not verified, there is no login lockout or password reset, and camera images are not displayed.
-These are phases 2 and 3 of the build plan.
+Camera images are not displayed yet (phase 3). Two-step secrets are stored unencrypted. Officer approval relies on the officer
+checking ownership; there is no vehicle registry link.

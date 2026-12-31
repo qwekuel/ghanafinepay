@@ -4,6 +4,7 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/offences.php';
 require_once __DIR__ . '/sms.php';
 require_once __DIR__ . '/rules.php';
+require_once __DIR__ . '/security.php';
 
 // ------------------------------------------------------------ session
 function start_session(): void {
@@ -84,7 +85,14 @@ function dashboard_for(string $role): string { return "/$role.php"; }
 function require_login(string ...$roles): array {
     $u = current_user();
     if (!$u) redirect('/login.php');
-    if (!q_one('SELECT user_id FROM users WHERE user_id=? AND is_active=1', [$u['user_id']])) { log_out(); redirect('/login.php'); }
+    $row = q_one('SELECT session_version, must_change_password, totp_secret FROM users WHERE user_id=? AND is_active=1', [$u['user_id']]);
+    // Signed out when disabled, after a password change elsewhere, or after 30 idle minutes
+    if (!$row || (int) $row['session_version'] !== ($u['session_version'] ?? 0) || time() - ($_SESSION['last_seen'] ?? 0) > IDLE_SECONDS) {
+        log_out(); redirect('/login.php');
+    }
+    $_SESSION['last_seen'] = time();
+    $mustSetUp = $row['must_change_password'] || ($u['role'] !== 'citizen' && !$row['totp_secret'] && staff_2fa_required());
+    if ($mustSetUp && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'account.php') redirect('/account.php');
     if ($roles && !in_array($u['role'], $roles, true)) redirect(dashboard_for($u['role']));
     return $u;
 }
@@ -93,9 +101,19 @@ function log_in(array $row, ?string $plate): void {
     session_regenerate_id(true);
     $_SESSION['user'] = [
         'user_id' => (int) $row['user_id'], 'full_name' => $row['full_name'], 'phone' => $row['phone'],
-        'role' => $row['role'], 'plate_number' => $plate,
+        'role' => $row['role'], 'plate_number' => $plate, 'session_version' => (int) $row['session_version'],
     ];
+    $_SESSION['last_seen'] = time();
     csrf_token();
+}
+
+/** Signs the account in and opens its dashboard. */
+function finish_login(array $user): never {
+    clear_failures((int) $user['user_id']);
+    $veh = q_one('SELECT plate_number FROM vehicles WHERE owner_id=? LIMIT 1', [$user['user_id']]);
+    audit((int) $user['user_id'], 'LOGIN', null, null, ['role' => $user['role']], $_SERVER['REMOTE_ADDR'] ?? null);
+    log_in($user, $veh['plate_number'] ?? null);
+    redirect(dashboard_for($user['role']));
 }
 
 function log_out(): void {
