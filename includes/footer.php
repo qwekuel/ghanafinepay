@@ -1,5 +1,5 @@
 <?php if (current_user()): ?>
-<footer class="foot"><div class="kente" aria-hidden="true"></div><p>GhanaFinePay · Traffic fines, paid in seconds.</p></footer>
+<footer class="foot"><div class="kente" aria-hidden="true"></div><p>GhanaFinePay · Academic pilot. Not an official government service.</p></footer>
 <?php endif; ?>
 <?php $msg = flash(); if ($msg): ?>
 <div class="toast" role="status" id="toast"><?= e($msg) ?></div>

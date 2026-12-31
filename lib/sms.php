@@ -14,12 +14,13 @@ function sms_number(string $phone): string {
 
 function send_sms(string $phone, string $message, ?int $fineId = null): string {
     $to = sms_number($phone);
-    $message = mb_substr($message, 0, 460);
+    $message = mb_substr('[PILOT TEST] ' . $message, 0, 460);
     $status = 'LOGGED'; $resp = 'No SMS provider configured: saved only';
     $user = env('AT_USERNAME'); $key = env('AT_API_KEY');
-    if ($user && $key && env('DEMO_MODE', '0') !== '1') {
+    // Academic pilot: only Africa's Talking's sandbox may be used, so no real phone is ever texted.
+    if ($user === 'sandbox' && $key && env('DEMO_MODE', '0') !== '1') {
         try {
-            $host = $user === 'sandbox' ? 'api.sandbox.africastalking.com' : 'api.africastalking.com';
+            $host = 'api.sandbox.africastalking.com';
             $post = ['username' => $user, 'to' => $to, 'message' => $message];
             if (env('AT_SENDER_ID')) $post['from'] = env('AT_SENDER_ID');
             $ch = curl_init("https://$host/version1/messaging");

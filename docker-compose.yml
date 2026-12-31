@@ -1,0 +1,32 @@
+# Local pilot:  docker compose up -d --wait   then  docker compose exec app php seed.php
+# Open http://localhost:8080. Values here are for local testing only.
+services:
+  db:
+    image: mariadb:10.4
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+      MYSQL_DATABASE: ghanafinepay
+    volumes: [dbdata:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 3s
+      retries: 40
+  app:
+    build: .
+    ports: ["127.0.0.1:8080:80"]
+    environment:
+      DB_HOST: db
+      DB_USER: root
+      DB_NAME: ghanafinepay
+      APP_URL: http://localhost:8080
+      DEMO_MODE: "1"
+      ANPR_API_KEY: local-camera-key
+    depends_on:
+      db: { condition: service_healthy }
+    command: sh -c "php migrate.php && apache2-foreground"
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost/api/health"]
+      interval: 3s
+      retries: 20
+volumes:
+  dbdata:

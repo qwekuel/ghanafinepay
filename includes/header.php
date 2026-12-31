@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#07090a">
 <link rel="manifest" href="<?= u('/manifest.php') ?>">
 <link rel="icon" type="image/png" href="<?= u('/icons/icon-192.png') ?>">
@@ -16,7 +17,8 @@
 <link rel="stylesheet" href="<?= u('/assets/styles.css') ?>">
 </head>
 <body>
-<?php if ($user): $label = ['citizen' => 'Citizen', 'officer' => 'MTTD Officer', 'admin' => 'Admin'][$user['role']] ?? ''; ?>
+<div class="pilot" role="note"><b>Academic pilot</b> · Final year project · Test data and test payments only · Not affiliated with the Ghana Police Service</div>
+<?php if ($user): $label = ['citizen' => 'Citizen', 'officer' => 'Officer', 'admin' => 'Admin'][$user['role']] ?? ''; ?>
 <header class="topbar">
   <div class="logo"><?= brand_mark() ?>GhanaFinePay</div>
   <div class="me">

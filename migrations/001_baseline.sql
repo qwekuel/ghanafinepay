@@ -1,7 +1,4 @@
--- Requires MySQL 8.0.13+ or MariaDB 10.4+ (XAMPP). Upgrading an older database? Run migrate_v2.sql instead.
-CREATE DATABASE IF NOT EXISTS ghanafinepay CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE ghanafinepay;
-
+-- Tables as first released. Never edit an applied migration: add a new numbered file.
 CREATE TABLE IF NOT EXISTS users (
   user_id INT AUTO_INCREMENT PRIMARY KEY,
   full_name VARCHAR(100) NOT NULL,
@@ -60,7 +57,7 @@ CREATE TABLE IF NOT EXISTS fines (
 CREATE TABLE IF NOT EXISTS payments (
   payment_id INT AUTO_INCREMENT PRIMARY KEY,
   fine_id INT NOT NULL,
-  momo_network ENUM('MTN','VODAFONE','TELECEL','AIRTELTIGO') NOT NULL DEFAULT 'MTN',
+  momo_network ENUM('MTN','VODAFONE','AIRTELTIGO') NOT NULL DEFAULT 'MTN',
   momo_txn_ref VARCHAR(100) NOT NULL UNIQUE,
   momo_phone VARCHAR(20) NOT NULL,
   amount_paid DECIMAL(10,2) NOT NULL,
@@ -112,4 +109,3 @@ CREATE TABLE IF NOT EXISTS sms_log (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_sms_created (created_at)
 ) ENGINE=InnoDB;
--- Demo users: run seed.php (or open public/setup.php). Passwords are hashed with bcrypt at runtime.

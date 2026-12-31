@@ -135,14 +135,7 @@ function offence_count_24m(int $vehicleId): int {
 }
 
 // ------------------------------------------------------------ brand
-/**
- * Logo mark. If an official coat-of-arms image exists at public/assets/coat-of-arms.png (or .svg / .webp) it is shown;
- * otherwise the black star from the national flag is drawn on the flag colours.
- */
+/** Project logo: a neutral "road" mark. The pilot uses no state emblem. */
 function brand_mark(): string {
-    foreach (['png', 'svg', 'webp'] as $ext) {
-        if (is_file(__DIR__ . "/../public/assets/coat-of-arms.$ext"))
-            return '<i class="crest"><img src="' . u('/assets/coat-of-arms.' . $ext) . '" alt="Coat of arms of Ghana"></i>';
-    }
-    return '<i><svg viewBox="0 0 100 100" aria-hidden="true"><polygon fill="#000" points="50.00,0.00 61.23,34.55 97.55,34.55 68.17,55.90 79.39,90.45 50.00,69.10 20.61,90.45 31.83,55.90 2.45,34.55 38.77,34.55"/></svg></i>';
+    return '<i><svg viewBox="0 0 100 100" aria-hidden="true"><path fill="#000" d="M30 8h14L34 92H10zM56 8h14l20 84H66zM46 14h8v16h-8zM45 42h10v16H45zM44 70h12v18H44z"/></svg></i>';
 }

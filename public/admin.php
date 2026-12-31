@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($form['full_name'] === '') $err = 'Full name is required';
         elseif (!preg_match('/^0\d{9}$/', $form['phone'])) $err = 'Phone must be 10 digits, e.g. 0241234567';
         elseif (!preg_match('/^GHA-\d{9,}$/', $form['ghana_card'])) $err = 'Ghana Card format GHA-XXXXXXXXX';
-        elseif (!preg_match('/^[A-Z0-9]{3,20}$/', $form['officer_badge'])) $err = 'Badge number: 3-20 letters/digits, e.g. MTTD004';
+        elseif (!preg_match('/^[A-Z0-9]{3,20}$/', $form['officer_badge'])) $err = 'Badge number: 3-20 letters/digits, e.g. PILOT004';
         elseif (strlen($password) < 6) $err = 'Password min 6 characters';
         elseif (q_one('SELECT user_id FROM users WHERE phone=? OR ghana_card=? OR officer_badge=?', [$form['phone'], $form['ghana_card'], $form['officer_badge']]))
             $err = 'That phone, Ghana Card or badge number is already in use';
@@ -133,7 +133,7 @@ render_header('Overview · GhanaFinePay', $user);
       <label class="field"><span>Full name</span><input class="input" name="full_name" required value="<?= e($form['full_name']) ?>"></label>
       <div class="grid2">
         <label class="field"><span>Phone</span><input class="input" name="phone" required inputmode="numeric" placeholder="024XXXXXXX" value="<?= e($form['phone']) ?>"></label>
-        <label class="field"><span>Badge number</span><input class="input" name="officer_badge" required placeholder="MTTD004" value="<?= e($form['officer_badge']) ?>"></label>
+        <label class="field"><span>Badge number</span><input class="input" name="officer_badge" required placeholder="PILOT004" value="<?= e($form['officer_badge']) ?>"></label>
       </div>
       <label class="field"><span>Ghana Card</span><input class="input" name="ghana_card" required placeholder="GHA-123456789" value="<?= e($form['ghana_card']) ?>"></label>
       <label class="field"><span>Temporary password</span><input class="input" name="password" type="password" required minlength="6" autocomplete="new-password"></label>

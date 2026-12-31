@@ -1,5 +1,6 @@
 # Project folder inside XAMPP's htdocs: only public/ should be reachable from the browser.
 Options -Indexes
-<FilesMatch "(^\.|\.(sql|md|sh|sqlite|lock|example|json|log)$|^(seed|demo)\.php$)">
+<FilesMatch "(^\.|\.(sql|md|sh|lock|example|json|log|xml|yml|neon|dist)$|^(seed|migrate)\.php$|^Dockerfile$)">
     Require all denied
 </FilesMatch>
+RedirectMatch 403 /(vendor|tests|migrations|docker)/

@@ -1,9 +1,10 @@
 <?php
-// One-click installer for XAMPP: creates the database and tables from schema.sql and adds the demo users.
+// One-click installer for XAMPP: creates the database, applies the migrations and adds invented test data.
 // Only works from this computer (localhost) and locks itself after a successful run. Delete this file before going live.
 declare(strict_types=1);
 require_once __DIR__ . '/../lib/app.php';
 require_once __DIR__ . '/../lib/seed.php';
+require_once __DIR__ . '/../lib/migrate.php';
 
 $local = in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
 $lockFile = __DIR__ . '/../data/setup.lock';
@@ -22,12 +23,12 @@ if ($local && !$locked && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $dsn = sprintf('mysql:host=%s;port=%s;charset=utf8mb4', env('DB_HOST', 'localhost'), env('DB_PORT', '3306'));
         $root = new PDO($dsn, env('DB_USER', 'root'), env('DB_PASSWORD', ''), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $log[] = 'Connected to MySQL as ' . env('DB_USER', 'root');
-        $schema = file_get_contents(__DIR__ . '/../schema.sql');
-        if ($schema === false) throw new RuntimeException('schema.sql not found');
-        $root->exec($schema);
-        $log[] = 'Created database "ghanafinepay" and its 5 tables';
-        seed_basic();
-        $log[] = 'Added demo users (password 123456) and one sample fine';
+        $name = (string) env('DB_NAME', 'ghanafinepay');
+        if (!preg_match('/^\w+$/', $name)) throw new RuntimeException('DB_NAME may only contain letters, digits and _');
+        $root->exec("CREATE DATABASE IF NOT EXISTS `$name` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        run_migrations();
+        $log[] = "Database \"$name\" is up to date";
+        $log[] = seed_sample() ? 'Added invented test data (password 123456)' : 'Accounts already exist: data left as it is';
         if (!is_dir(dirname($lockFile))) mkdir(dirname($lockFile), 0775, true);
         file_put_contents($lockFile, date('c'));
         $log[] = 'Setup locked. Delete public/setup.php when you are done';

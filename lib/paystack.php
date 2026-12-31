@@ -6,11 +6,13 @@ require_once __DIR__ . '/../config/config.php';
 const PAYSTACK_BASE = 'https://api.paystack.co';
 
 /** Demo mode: no real Paystack calls; a local fake checkout page (demo_checkout.php) stands in for it. */
-function demo_mode(): bool { return env('DEMO_MODE', '0') === '1'; }
+function demo_mode(): bool { return env('DEMO_MODE', '0') === '1' && env('APP_ENV') !== 'production'; }
 
 function paystack_secret(): string {
     $k = env('PAYSTACK_SECRET_KEY');
     if (!$k) throw new RuntimeException('PAYSTACK_SECRET_KEY is not set in .env');
+    // Academic pilot: real money must never move.
+    if (!str_starts_with($k, 'sk_test_')) throw new RuntimeException('Pilot accepts Paystack TEST keys (sk_test_...) only');
     return $k;
 }
 

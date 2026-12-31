@@ -26,10 +26,9 @@ function json_body(): array {
 
 if ($method === 'GET' && $path === '/health') {
     try {
-        $r = is_sqlite() ? ['db' => 'sqlite (demo)'] : q_one('SELECT DATABASE() AS db');
         q('SELECT 1');
-        json_out(['status' => 'GhanaFinePay API running', 'db' => $r['db'], 'time' => date('c')]);
-    } catch (Throwable $e) { json_out(['status' => 'DB error', 'error' => $e->getMessage()], 500); }
+        json_out(['status' => 'GhanaFinePay API running', 'time' => date('c')]);
+    } catch (Throwable $e) { error_log($e->getMessage()); json_out(['status' => 'DB error'], 500); }
 }
 
 if ($method === 'GET' && $path === '/fines/offences/list') json_out(offences());

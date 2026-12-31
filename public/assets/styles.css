@@ -72,17 +72,14 @@ select.input option{color:#000}
 .link{color:var(--gold);font-weight:700;text-decoration:none}
 @media (prefers-color-scheme:light){.link{color:var(--green)}}
 
-/* brand: black-star disc on the flag stripe. Drop an official coat-of-arms image at public/assets/coat-of-arms.png and it replaces the star. */
+/* brand: project mark on a three-colour stripe */
 .logo{display:inline-flex;align-items:center;gap:11px;font-weight:800;font-size:19px;letter-spacing:-.03em}
 .logo i{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-style:normal;overflow:hidden;
   background:linear-gradient(180deg,var(--red) 0 33.3%,var(--gold) 33.3% 66.6%,var(--green) 66.6%);box-shadow:0 8px 20px -8px rgba(252,209,22,.6)}
 .logo i svg{width:20px;height:20px;display:block;filter:drop-shadow(0 1px 0 rgba(255,255,255,.35))}
-.logo i.crest{background:none;box-shadow:none;width:44px;height:44px;border-radius:0;overflow:visible}
-.logo i.crest img{width:100%;height:100%;object-fit:contain;display:block}
 .auth-hero .logo i{width:46px;height:46px;border-radius:14px}
 .auth-hero .logo i svg{width:24px;height:24px}
-.auth-hero .logo i.crest{width:68px;height:68px}
-
+.auth-hero 
 /* top bar */
 .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:13px 24px;background:rgba(10,13,12,.72);border-bottom:1px solid var(--border);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%)}
 @media (prefers-color-scheme:light){.topbar{background:rgba(255,255,255,.8)}}
@@ -151,7 +148,7 @@ a.btn.btn-primary{color:#141000}
 /* =====================================================================
    v2 · ultra-modern layer
    Concept: dark aurora in the three flag colours, floating glass, bento stats,
-   black star as a watermark, original kente-inspired block strip.
+   original kente-inspired block strip.
    ===================================================================== */
 :root{--r-lg:26px;--glow-gold:0 0 0 1px rgba(252,209,22,.25),0 18px 50px -18px rgba(252,209,22,.45);
   --kente:repeating-linear-gradient(90deg,var(--red) 0 14px,#000 14px 18px,var(--gold) 18px 32px,#000 32px 36px,var(--green) 36px 50px,#000 50px 54px)}
@@ -159,11 +156,9 @@ body{background:
   radial-gradient(60vw 50vh at 8% -10%,rgba(206,17,38,.34),transparent 65%),
   radial-gradient(55vw 45vh at 95% -5%,rgba(252,209,22,.20),transparent 62%),
   radial-gradient(70vw 55vh at 50% 115%,rgba(0,107,63,.42),transparent 65%),var(--bg);background-attachment:fixed}
-body::after{content:"";position:fixed;right:-9vw;bottom:-12vh;width:46vmin;height:46vmin;pointer-events:none;z-index:-1;opacity:.07;
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon fill='none' stroke='%23fcd116' stroke-width='1.2' points='50.0,0.0 61.2,34.5 97.6,34.5 68.2,55.9 79.4,90.5 50.0,69.1 20.6,90.5 31.8,55.9 2.4,34.5 38.8,34.5'/%3E%3C/svg%3E") center/contain no-repeat}
 ::selection{background:var(--gold);color:#141000}
 .glass{border-radius:var(--r-lg);background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.025));border-color:rgba(255,255,255,.11)}
-@media (prefers-color-scheme:light){.glass{background:rgba(255,255,255,.78)}body::after{opacity:.06}}
+@media (prefers-color-scheme:light){.glass{background:rgba(255,255,255,.78)}}
 
 /* floating pill top bar */
 .topbar{top:12px;margin:12px auto 0;max-width:1100px;width:calc(100% - 24px);border:1px solid var(--border);border-radius:22px;padding:11px 16px;box-shadow:var(--shadow)}
@@ -249,3 +244,5 @@ table tbody tr{transition:background .15s}
 .fine.CANCELLED{opacity:.6}
 .fine.OVERDUE{border-left:4px solid #ce1126}
 textarea.input{resize:vertical;min-height:110px;font:inherit}
+
+.pilot{background:#fcd116;color:#141000;text-align:center;font-size:12.5px;line-height:1.4;padding:7px 14px}

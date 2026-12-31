@@ -17,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $confirm = (string) ($_POST['confirm'] ?? '');
 
     if ($f['full_name'] === '') $errors[] = 'Full name is required';
+    if (empty($_POST['test_data'])) $errors[] = 'Confirm that you are using invented details';
     if ($foreign) {
         $f['phone'] = preg_replace('/[\s-]+/', '', $f['phone']);
         if (!isset(ECOWAS_COUNTRIES[$f['nationality']])) $errors[] = 'Choose the ECOWAS country that issued your card';
@@ -112,6 +113,7 @@ render_header('Create account · GhanaFinePay');
       <label class="field"><span>Password</span><input class="input" name="password" required type="password" placeholder="Min 6 characters"></label>
       <label class="field"><span>Confirm</span><input class="input" name="confirm" required type="password"></label>
     </div>
+    <label class="field" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="test_data" value="1" required><span style="margin:0">This is a test pilot. I am using invented details, not my real name, ID, phone or plate.</span></label>
     <button class="btn btn-primary btn-block">Create account</button>
     <p class="sub" style="margin-top:16px;margin-bottom:0">Have an account? <a class="link" href="<?= u('/login.php') ?>">Sign in</a></p>
   </form>

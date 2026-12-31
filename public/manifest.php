@@ -5,7 +5,7 @@ header('Content-Type: application/manifest+json');
 echo json_encode([
     'name' => 'GhanaFinePay',
     'short_name' => 'GhanaFinePay',
-    'description' => 'Check and pay traffic fines with Mobile Money.',
+    'description' => 'Academic pilot of a traffic fine system. Test data only.',
     'start_url' => u('/index.php'),
     'scope' => u('/'),
     'display' => 'standalone',

@@ -1,0 +1,42 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.2', '8.3']
+    services:
+      db:
+        image: mariadb:10.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, curl, mbstring
+      - run: composer install --no-interaction --no-progress
+      - name: Syntax check
+        run: git ls-files '*.php' | xargs -n1 php -l
+      - name: Static analysis
+        run: composer analyse -- --no-progress
+      - name: Tests
+        run: composer test
+      - name: Show web server log on failure
+        if: failure()
+        run: cat /tmp/gfp-test-server.log || true
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait
+      - run: docker compose exec -T app php seed.php
+      - run: curl -fsS http://localhost:8080/login.php | grep -q "Academic pilot"
+      - if: failure()
+        run: docker compose logs
