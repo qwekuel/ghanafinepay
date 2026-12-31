@@ -27,7 +27,7 @@ final class FinesTest extends TestCase
     }
 
     private function lastFine(): int { return (int) q_one('SELECT MAX(fine_id) AS id FROM fines')['id']; }
-    private function status(int $fine): string { return q_one('SELECT fine_status AS s FROM fines WHERE fine_id=?', [$fine])['s']; }
+    private function fineStatus(int $fine): string { return q_one('SELECT fine_status AS s FROM fines WHERE fine_id=?', [$fine])['s']; }
 
     private function payByMomo(Client $citizen, int $fine, string $phone = '0241234567', string $network = 'MTN'): int
     {
@@ -60,7 +60,7 @@ final class FinesTest extends TestCase
         $officer->get('/officer.php');
         $officer->post('/officer.php', ['action' => 'verify', 'payment_id' => $momo]);
 
-        self::assertSame('PAID', $this->status($fine));
+        self::assertSame('PAID', $this->fineStatus($fine));
         self::assertSame(1, (int) q_one("SELECT COUNT(*) AS n FROM payments WHERE fine_id=? AND payment_status='PAID'", [$fine])['n']);
     }
 
@@ -68,11 +68,11 @@ final class FinesTest extends TestCase
     {
         $fine = $this->newFine();
         $momo = $this->payByMomo(Client::signedIn(self::CITIZEN, 'citizen'), $fine, '0201234567', 'TELECEL');
-        self::assertSame('PENDING', $this->status($fine));
+        self::assertSame('PENDING', $this->fineStatus($fine));
         $officer = Client::signedIn(self::OFFICER, 'officer');
         $officer->get('/officer.php');
         $officer->post('/officer.php', ['action' => 'reject_payment', 'payment_id' => $momo]);
-        self::assertSame('UNPAID', $this->status($fine));
+        self::assertSame('UNPAID', $this->fineStatus($fine));
     }
 
     public function testImpossibleMomoNumberAndZeroFineAreRefused(): void
@@ -80,7 +80,7 @@ final class FinesTest extends TestCase
         self::assertSame(0, $this->newFine('0', 'USING A PHONE WHILE DRIVING'));
         $fine = $this->newFine();
         $this->payByMomo(Client::signedIn(self::CITIZEN, 'citizen'), $fine, '0000000000');
-        self::assertSame('UNPAID', $this->status($fine));
+        self::assertSame('UNPAID', $this->fineStatus($fine));
     }
 
     public function testAFineCanBeContestedOnlyOnce(): void
