@@ -8,7 +8,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'payst
     csrf_check();
     $fineId = (int) ($_POST['fine_id'] ?? 0);
     try {
-        $fine = q_one('SELECT f.fine_amount, f.fine_status, f.offence_type, v.owner_id, v.plate_number
+        $fine = q_one('SELECT f.fine_amount, f.fine_status, f.offence_type, COALESCE(f.liable_id, v.owner_id) AS owner_id, v.plate_number
                        FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id WHERE f.fine_id=?', [$fineId]);
         if (!$fine) { flash('Fine not found'); redirect('/citizen.php'); }
         if ((int) $fine['owner_id'] !== $user['user_id']) { flash('This fine is not on your vehicle'); redirect('/citizen.php'); }
@@ -17,13 +17,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'payst
         $u = q_one('SELECT phone, email FROM users WHERE user_id=?', [$user['user_id']]);
         $email = $u['email'] ?: $u['phone'] . '@ghanafinepay.app'; // Paystack needs an email
         $reference = 'PSK' . (int) (microtime(true) * 1000) . random_int(0, 999);
-        $receipt = 'RCP' . (int) (microtime(true) * 1000);
         $base = app_url();
         $callback = env('PAYSTACK_CALLBACK_URL', "$base/payment_callback.php");
 
         // The fine stays UNPAID until Paystack confirms, so an abandoned checkout can simply be retried.
-        q("INSERT INTO payments (fine_id, momo_txn_ref, momo_phone, amount_paid, payment_status, receipt_number) VALUES (?,?,?,?,'PENDING',?)",
-            [$fineId, $reference, $u['phone'], $fine['fine_amount'], $receipt]);
+        q("INSERT INTO payments (fine_id, momo_txn_ref, momo_phone, amount_paid, payment_status, payer_id) VALUES (?,?,?,?,'PENDING',?)",
+            [$fineId, $reference, $u['phone'], $fine['fine_amount'], $user['user_id']]);
         $paymentId = (int) db()->lastInsertId();
         try {
             $data = paystack_initialize($email, $fine['fine_amount'], $reference, $callback,
@@ -43,10 +42,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'payst
 }
 
 $fines = q_all('SELECT f.*, v.plate_number,
-                  (SELECT payment_id FROM payments p WHERE p.fine_id=f.fine_id AND p.payment_status=\'PAID\' ORDER BY payment_id DESC LIMIT 1) AS payment_id,
+                  (SELECT payment_id FROM payments p WHERE p.fine_id=f.fine_id AND p.payment_status=\'PAID\' AND p.refund_status=\'NONE\' ORDER BY payment_id DESC LIMIT 1) AS payment_id,
                   (SELECT COUNT(*) FROM contests c WHERE c.fine_id=f.fine_id) AS contested
                 FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id
-                WHERE v.owner_id=? AND f.fine_status <> "REVIEW" ORDER BY f.created_at DESC', [$user['user_id']]);
+                WHERE COALESCE(f.liable_id, v.owner_id)=? AND f.fine_status <> "REVIEW" ORDER BY f.created_at DESC', [$user['user_id']]);
 
 $now = db_now();
 $plates = array_column(q_all('SELECT plate_number FROM vehicles WHERE owner_id=?', [$user['user_id']]), 'plate_number');
@@ -79,7 +78,8 @@ $first = explode(' ', trim($user['full_name']))[0];
         <?= $od ? '<span class="badge OVERDUE">OVERDUE</span>' : badge($f['fine_status']) ?>
         <h3><?= e($f['offence_type']) ?></h3>
         <div class="amt"><?= e(money($f['fine_amount'])) ?></div>
-        <div class="meta"><?= e($f['location']) ?> · offence #<?= (int) $f['offence_count_24months'] ?> · <?= e(date('n/j/Y', strtotime($f['created_at']))) ?></div>
+        <div class="meta">Ticket <b><?= e($f['ticket_number']) ?></b> · <?= e($f['plate_number']) ?></div>
+        <div class="meta"><?= e($f['location']) ?> · offence #<?= (int) $f['offence_count_24months'] ?> · <?= e(fmt_date($f['created_at'])) ?></div>
         <?php if ($f['fine_status'] === 'UNPAID'): ?><div class="meta"><?= $od ? 'Was due ' . e(fmt_date($f['due_date'])) . '. Pay now to avoid court referral.' : 'Pay or contest by ' . e(fmt_date($f['due_date'])) . ' (' . (int) $dl . ' day' . ($dl == 1 ? '' : 's') . ' left)' ?></div><?php endif; ?>
         <div class="btn-row" style="margin-top:12px">
           <?php if ($f['fine_status'] === 'UNPAID'): ?>

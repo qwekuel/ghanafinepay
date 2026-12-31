@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->commit();
                 session_regenerate_id(true);
                 $_SESSION['verify_uid'] = $uid;
-                send_code(['user_id' => $uid, 'phone' => $f['phone']], 'VERIFY');
+                send_code(['user_id' => $uid, 'phone' => $f['phone'], 'role' => 'citizen'], 'VERIFY');
                 redirect('/verify.php');
             }
         } catch (Throwable $ex) {
@@ -103,15 +103,15 @@ render_header('Create account · GhanaFinePay');
         </select></label>
     </div>
     <div class="grid2">
-      <label class="field"><span>Password</span><input class="input" name="password" required type="password" placeholder="8+ letters and numbers"></label>
-      <label class="field"><span>Confirm</span><input class="input" name="confirm" required type="password"></label>
+      <label class="field"><span>Password</span><input class="input" name="password" required type="password" autocomplete="new-password" placeholder="8+ letters and numbers"></label>
+      <label class="field"><span>Confirm</span><input class="input" name="confirm" required type="password" autocomplete="new-password"></label>
     </div>
     <label class="field" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="test_data" value="1" required><span style="margin:0">This is a test pilot. I am using invented details, not my real name, ID, phone or plate.</span></label>
     <button class="btn btn-primary btn-block">Create account</button>
     <p class="sub" style="margin-top:16px;margin-bottom:0">Have an account? <a class="link" href="<?= u('/login.php') ?>">Sign in</a></p>
   </form>
 </div>
-<script>
+<script nonce="<?= csp_nonce() ?>">
 (function(){
   var radios = document.querySelectorAll('input[name=residency]');
   function upd(){

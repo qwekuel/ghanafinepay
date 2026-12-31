@@ -2,7 +2,7 @@
 require_once __DIR__ . '/../lib/app.php';
 $user = require_login('citizen');
 $fineId = (int) ($_GET['fine_id'] ?? $_POST['fine_id'] ?? 0);
-$fine = q_one('SELECT f.fine_id, f.offence_type, f.fine_amount, f.location, f.fine_status, f.due_date, v.owner_id, v.plate_number
+$fine = q_one('SELECT f.fine_id, f.offence_type, f.fine_amount, f.location, f.fine_status, f.due_date, COALESCE(f.liable_id, v.owner_id) AS owner_id, v.plate_number
                FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id WHERE f.fine_id=?', [$fineId]);
 if (!$fine || (int) $fine['owner_id'] !== $user['user_id']) { flash('Fine not found'); redirect('/citizen.php'); }
 if ($fine['fine_status'] !== 'UNPAID') { flash('Only unpaid fines can be contested'); redirect('/citizen.php'); }

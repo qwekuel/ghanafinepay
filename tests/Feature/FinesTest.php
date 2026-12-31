@@ -29,10 +29,10 @@ final class FinesTest extends TestCase
     private function lastFine(): int { return (int) q_one('SELECT MAX(fine_id) AS id FROM fines')['id']; }
     private function fineStatus(int $fine): string { return q_one('SELECT fine_status AS s FROM fines WHERE fine_id=?', [$fine])['s']; }
 
-    private function payByMomo(Client $citizen, int $fine, string $phone = '0241234567', string $network = 'MTN'): int
+    private function payByMomo(Client $citizen, int $fine, string $phone = '0241234567', string $network = 'MTN', string $ref = '7711112222'): int
     {
         $citizen->get("/momo.php?fine_id=$fine");
-        $citizen->post('/momo.php', ['fine_id' => $fine, 'momo_phone' => $phone, 'momo_network' => $network]);
+        $citizen->post('/momo.php', ['fine_id' => $fine, 'momo_phone' => $phone, 'momo_network' => $network, 'provider_ref' => $ref]);
         return (int) (q_one("SELECT MAX(payment_id) AS id FROM payments WHERE fine_id=?", [$fine])['id'] ?? 0);
     }
 

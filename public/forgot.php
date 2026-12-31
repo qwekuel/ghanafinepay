@@ -10,6 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['pilot_code']);
         $user = q_one('SELECT * FROM users WHERE phone=? AND is_active=1', [$_SESSION['reset_phone']]);
         if ($user) send_code($user, 'RESET');
+        if ($user && $user['role'] !== 'citizen') audit((int) $user['user_id'], 'STAFF_RESET_REQUEST', 'users', (int) $user['user_id']);
         redirect('/forgot.php'); // same answer whether or not the number has an account
     }
     $password = (string) ($_POST['password'] ?? '');
@@ -39,7 +40,7 @@ render_header('Reset password · GhanaFinePay');
       <button class="btn btn-primary btn-block">Send code</button>
     </form>
   <?php else: ?>
-    <p class="lead">If <?= e($phone) ?> has an account, a code has been sent to it.</p>
+    <p class="lead">If <?= e($phone) ?> has an account, a code has been sent to it. Staff accounts get no on-screen code: officers ask the admin for a temporary password.</p>
     <?php require __DIR__ . '/../includes/pilot_code.php'; ?>
     <form class="glass pad" method="post" action="<?= e(u('/forgot.php')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="reset">

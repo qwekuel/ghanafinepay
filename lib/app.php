@@ -5,6 +5,7 @@ require_once __DIR__ . '/offences.php';
 require_once __DIR__ . '/sms.php';
 require_once __DIR__ . '/rules.php';
 require_once __DIR__ . '/security.php';
+require_once __DIR__ . '/payments.php';
 
 // ------------------------------------------------------------ session
 function start_session(): void {
@@ -20,6 +21,19 @@ function start_session(): void {
     session_start();
 }
 start_session();
+
+/** One-time value that lets our own inline scripts run while the Content-Security-Policy blocks injected ones. */
+function csp_nonce(): string {
+    static $nonce = null;
+    return $nonce ??= base64_encode(random_bytes(16));
+}
+if (PHP_SAPI !== 'cli') {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('Referrer-Policy: same-origin');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-" . csp_nonce() . "'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        . "font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://checkout.paystack.com");
+}
 
 // ------------------------------------------------------------ helpers
 function e(mixed $v): string { return htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
@@ -148,7 +162,7 @@ function vehicle_id_for_plate(string $plate, bool $foreign = false): int {
 }
 
 function offence_count_24m(int $vehicleId): int {
-    $r = q_one("SELECT COUNT(*) AS cnt FROM fines WHERE vehicle_id=? AND fine_status <> 'CANCELLED' AND created_at >= DATE_SUB(NOW(), INTERVAL 24 MONTH)", [$vehicleId]);
+    $r = q_one("SELECT COUNT(*) AS cnt FROM fines WHERE vehicle_id=? AND fine_status NOT IN ('CANCELLED','REVIEW') AND created_at >= DATE_SUB(NOW(), INTERVAL 24 MONTH)", [$vehicleId]);
     return (int) $r['cnt'] + 1;
 }
 

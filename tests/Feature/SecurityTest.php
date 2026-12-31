@@ -85,7 +85,7 @@ final class SecurityTest extends TestCase
     public function testFiveWrongPasswordsLockTheAccount(): void
     {
         for ($i = 0; $i < 5; $i++) $this->login(new Client(), '0242222222', 'wrong');
-        self::assertStringContainsString('Invalid phone or password', $this->login(new Client(), '0242222222', '123456'));
+        self::assertStringContainsString('Wrong phone number or password', $this->login(new Client(), '0242222222', '123456'));
     }
 
     public function testPasswordResetSignsOutOtherSessions(): void

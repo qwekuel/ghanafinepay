@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo = db();
         $pdo->beginTransaction();
         try {
-            $p = q_one("SELECT p.fine_id, p.momo_phone, p.amount_paid FROM payments p WHERE p.payment_id=? AND p.payment_status='PENDING' AND p.momo_txn_ref NOT LIKE 'PSK%' FOR UPDATE", [$paymentId]);
+            $p = q_one("SELECT p.payment_id, p.fine_id, p.momo_phone, p.momo_network, p.provider_ref, p.amount_paid FROM payments p WHERE p.payment_id=? AND p.payment_status='PENDING' AND p.momo_txn_ref NOT LIKE 'PSK%' FOR UPDATE", [$paymentId]);
             if (!$p) { $pdo->rollBack(); flash('Payment not found or already verified'); redirect('/officer.php'); }
             $fine = q_one('SELECT fine_status FROM fines WHERE fine_id=? FOR UPDATE', [$p['fine_id']]);
             if ($fine['fine_status'] !== 'PENDING') { // already settled or changed: never pay a fine twice
@@ -25,7 +25,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash("Not verified: the fine is already {$fine['fine_status']}. If money was received, refund it.");
                 redirect('/officer.php');
             }
-            q("UPDATE payments SET payment_status='PAID', verified_by=?, verified_at=NOW() WHERE payment_id=?", [$uid, $paymentId]);
+            $match = momo_match($p, true);
+            if (!$match['ok']) { $pdo->rollBack(); flash('Not verified. ' . $match['reason'] . '.'); redirect('/officer.php'); }
+            q('UPDATE momo_statement SET payment_id=? WHERE statement_id=? AND payment_id IS NULL', [$paymentId, $match['statement_id']]);
+            q("UPDATE payments SET payment_status='PAID', verified_by=?, verified_at=NOW(), receipt_number=? WHERE payment_id=?", [$uid, new_receipt(), $paymentId]);
             q("UPDATE fines SET fine_status='PAID' WHERE fine_id=?", [$p['fine_id']]);
             audit($uid, 'VERIFY_PAYMENT', 'payments', $paymentId);
             $pdo->commit();
@@ -51,6 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $approve = $action === 'approve_claim';
             q('UPDATE ownership_claims SET status=?, decided_by=?, decided_at=NOW() WHERE claim_id=?', [$approve ? 'APPROVED' : 'REJECTED', $uid, $claimId]);
             if ($approve) {
+                // The previous owner keeps the fines from their time; a plate nobody owned brings its fines along
+                q('UPDATE fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id SET f.liable_id=v.owner_id WHERE f.vehicle_id=? AND f.liable_id IS NULL AND v.owner_id IS NOT NULL AND v.owner_id<>?', [$c['vehicle_id'], $c['user_id']]);
                 q('UPDATE vehicles SET owner_id=?, vehicle_type=? WHERE vehicle_id=?', [$c['user_id'], $c['vehicle_type'], $c['vehicle_id']]);
                 q("UPDATE ownership_claims SET status='REJECTED', decided_by=?, decided_at=NOW() WHERE vehicle_id=? AND status='PENDING'", [$uid, $c['vehicle_id']]);
             }
@@ -92,11 +97,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo = db();
         $pdo->beginTransaction();
         try {
-            $f = q_one("SELECT fine_id, offence_code FROM fines WHERE fine_id=? AND fine_status='REVIEW' FOR UPDATE", [$fineId]);
+            $f = q_one("SELECT fine_id, vehicle_id FROM fines WHERE fine_id=? AND fine_status='REVIEW' FOR UPDATE", [$fineId]);
             if (!$f) { $pdo->rollBack(); flash('Detection not found or already reviewed'); redirect('/officer.php'); }
             if ($action === 'approve_review') {
-                $new = $f['offence_code'] === 'REPEAT' ? 'COURT' : 'UNPAID';
-                q("UPDATE fines SET fine_status=?, reviewed_by=?, reviewed_at=NOW(), due_date=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE fine_id=?", [$new, $uid, $fineId]);
+                q_one('SELECT vehicle_id FROM vehicles WHERE vehicle_id=? FOR UPDATE', [$f['vehicle_id']]);
+                $o = camera_outcome((int) $f['vehicle_id']);
+                $new = $o['status'];
+                q("UPDATE fines SET fine_status=?, fine_amount=?, offence_code=?, offence_type=?, offence_count_24months=?, ticket_number=?, reviewed_by=?, reviewed_at=NOW(), due_date=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE fine_id=?",
+                    [$new, $o['amount'], $o['code'], $o['type'], $o['count'], new_ticket(), $uid, $fineId]);
                 audit($uid, 'APPROVE_CAMERA_FINE', 'fines', $fineId, ['status' => $new]);
             } else {
                 q("UPDATE fines SET fine_status='CANCELLED', reviewed_by=?, reviewed_at=NOW() WHERE fine_id=?", [$uid, $fineId]);
@@ -176,7 +184,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lat = is_numeric($_POST['latitude'] ?? null) ? (float) $_POST['latitude'] : null;
         $lng = is_numeric($_POST['longitude'] ?? null) ? (float) $_POST['longitude'] : null;
 
-        if ($plate === '' || $form['location'] === '') $formErr = 'plate_number and location required';
+        if ($plate === '' || $form['location'] === '') $formErr = 'Plate and location are required';
+        elseif (mb_strlen($form['location']) > 150) $formErr = 'Location is too long (150 characters at most)';
         elseif (!plate_kind($plate, $foreign)) $formErr = $foreign ? 'Foreign plate: 3-12 letters/digits with at least one of each' : PLATE_HELP . '. For a foreign plate tick the box';
         elseif (!$offence) $formErr = 'Invalid offence - must be one of the official offences';
         elseif (is_nan($amount) || $amount < max(1, $offence['min']) || $amount > $offence['max'])
@@ -207,25 +216,27 @@ $claims = q_all("SELECT c.claim_id, v.plate_number, v.owner_id, u.full_name, u.p
                  WHERE c.status='PENDING' AND u.phone_verified_at IS NOT NULL ORDER BY c.claim_id");
 $now = db_now();
 $offences = offences();
-$pending = q_all("SELECT p.payment_id, p.momo_txn_ref, p.momo_phone, p.momo_network, p.amount_paid, p.created_at, f.offence_type, v.plate_number
+$pending = q_all("SELECT p.payment_id, p.momo_txn_ref, p.provider_ref, p.channel, p.momo_phone, p.momo_network, p.amount_paid, p.created_at, f.ticket_number, f.offence_type, v.plate_number
                   FROM payments p JOIN fines f ON p.fine_id=f.fine_id JOIN vehicles v ON f.vehicle_id=v.vehicle_id
                   WHERE p.payment_status='PENDING' AND p.momo_txn_ref NOT LIKE 'PSK%' ORDER BY p.created_at");
-$reviews = q_all("SELECT f.fine_id, f.offence_code, f.offence_type, f.location, f.fine_amount, f.offence_count_24months, f.created_at, v.plate_number, v.vehicle_type
+$reviews = q_all("SELECT f.fine_id, f.vehicle_id, f.location, f.confidence, f.camera_id, f.evidence_image, f.created_at, v.plate_number, v.vehicle_type
                   FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id WHERE f.fine_status='REVIEW' ORDER BY f.created_at");
 $contests = q_all("SELECT c.contest_id, c.reason, c.created_at, f.fine_id, f.offence_type, f.fine_amount, v.plate_number, u.full_name
                    FROM contests c JOIN fines f ON c.fine_id=f.fine_id JOIN vehicles v ON f.vehicle_id=v.vehicle_id JOIN users u ON c.citizen_id=u.user_id
                    WHERE c.status='PENDING' ORDER BY c.created_at");
 $overdue = q_all("SELECT f.fine_id, f.offence_type, f.fine_amount, f.due_date, v.plate_number, v.owner_id
                   FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id WHERE f.fine_status='UNPAID' AND f.due_date < NOW() ORDER BY f.due_date");
-$recent = q_all("SELECT f.fine_id, v.plate_number, f.offence_type, f.location, f.fine_amount, f.fine_status, f.source, f.created_at
+$recent = q_all("SELECT f.fine_id, f.ticket_number, v.plate_number, f.offence_type, f.location, f.fine_amount, f.fine_status, f.source, f.created_at
                  FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id WHERE f.fine_status <> 'REVIEW' ORDER BY f.created_at DESC, f.fine_id DESC LIMIT 30");
 
 // ---- plate lookup (GET ?plate=)
 $lookup = null; $lookupPlate = '';
-if (isset($_GET['plate']) && trim((string) $_GET['plate']) !== '') {
-    $lookupPlate = normalize_plate((string) $_GET['plate']);
+if (isset($_GET['plate']) && $_GET['plate'] !== '') {
+    $term = is_string($_GET['plate']) ? trim($_GET['plate']) : '';
+    if (preg_match('/^\d{10}$/', $term)) $term = q_one('SELECT v.plate_number FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id WHERE f.ticket_number=?', [$term])['plate_number'] ?? $term;
+    $lookupPlate = normalize_plate($term);
     $veh = q_one('SELECT v.vehicle_id, v.plate_number, v.vehicle_type, v.owner_id, u.full_name FROM vehicles v LEFT JOIN users u ON v.owner_id=u.user_id WHERE v.plate_number=?', [$lookupPlate]);
-    $lookup = ['vehicle' => $veh, 'fines' => $veh ? q_all("SELECT fine_id, offence_type, location, fine_amount, fine_status, source, due_date, created_at FROM fines WHERE vehicle_id=? ORDER BY created_at DESC", [$veh['vehicle_id']]) : []];
+    $lookup = ['vehicle' => $veh, 'fines' => $veh ? q_all("SELECT fine_id, ticket_number, offence_type, location, fine_amount, fine_status, source, due_date, created_at FROM fines WHERE vehicle_id=? ORDER BY created_at DESC", [$veh['vehicle_id']]) : []];
 }
 $sel = find_offence($form['offence_type']);
 
@@ -243,7 +254,7 @@ render_header('Officer desk · GhanaFinePay', $user);
   </div>
 
   <form class="glass pad" method="get" action="<?= e(u('/officer.php')) ?>" style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-    <label class="field" style="margin:0;flex:1;min-width:200px"><span>Look up a plate</span><input class="input" name="plate" value="<?= e($lookupPlate) ?>" placeholder="GT-1234-22 or DV-1234" style="text-transform:uppercase"></label>
+    <label class="field" style="margin:0;flex:1;min-width:200px"><span>Look up a plate or ticket number</span><input class="input" name="plate" value="<?= e($lookupPlate) ?>" placeholder="GT-1234-22 or DV-1234" style="text-transform:uppercase"></label>
     <button class="btn">Look up</button>
   </form>
   <?php if ($lookup): ?>
@@ -254,8 +265,8 @@ render_header('Officer desk · GhanaFinePay', $user);
         <p class="meta" style="margin-bottom:10px"><?= $lookup['vehicle']['vehicle_type'] === 'dealer' ? '<span class="badge PENDING">DEALER PLATE</span> ' : ($lookup['vehicle']['vehicle_type'] === 'foreign' ? '<span class="badge PENDING">FOREIGN PLATE</span> ' : '') ?>
           <?= $lookup['vehicle']['owner_id'] ? 'Registered to ' . e($lookup['vehicle']['full_name']) : 'Not registered to an owner yet' ?> · offences in last 24 months: <?= offence_count_24m((int) $lookup['vehicle']['vehicle_id']) - 1 ?></p>
         <?php if (!$lookup['fines']): ?><p class="meta">No fines on record.</p><?php else: ?>
-        <div class="tablewrap"><table><thead><tr><th>#</th><th>Offence</th><th>Location</th><th>GH¢</th><th>Status</th><th>Due</th><th>Source</th></tr></thead><tbody>
-          <?php foreach ($lookup['fines'] as $f): ?><tr><td><?= (int) $f['fine_id'] ?></td><td><?= e($f['offence_type']) ?></td><td><?= e($f['location']) ?></td><td><?= e((string) (float) $f['fine_amount']) ?></td><td><?= is_overdue($f, $now) ? '<span class="badge OVERDUE">OVERDUE</span>' : badge($f['fine_status']) ?></td><td><?= $f['fine_status'] === 'UNPAID' ? e(fmt_date($f['due_date'])) : '-' ?></td><td><?= e($f['source']) ?></td></tr><?php endforeach; ?>
+        <div class="tablewrap"><table><thead><tr><th>Ticket</th><th>Offence</th><th>Location</th><th>GH¢</th><th>Status</th><th>Due</th><th>Source</th></tr></thead><tbody>
+          <?php foreach ($lookup['fines'] as $f): ?><tr><td><?= e($f['ticket_number'] ?? 'In review') ?></td><td><?= e($f['offence_type']) ?></td><td><?= e($f['location']) ?></td><td><?= e((string) (float) $f['fine_amount']) ?></td><td><?= is_overdue($f, $now) ? '<span class="badge OVERDUE">OVERDUE</span>' : badge($f['fine_status']) ?></td><td><?= $f['fine_status'] === 'UNPAID' ? e(fmt_date($f['due_date'])) : '-' ?></td><td><?= e($f['source']) ?></td></tr><?php endforeach; ?>
         </tbody></table></div><?php endif; ?>
       <?php endif; ?>
     </div>
@@ -285,10 +296,10 @@ render_header('Officer desk · GhanaFinePay', $user);
     <div class="glass pad">
       <p class="sec">Payments to verify</p>
       <?php if (!$pending): ?><p class="empty">Nothing waiting.</p><?php endif; ?>
-      <?php foreach ($pending as $p): ?>
+      <?php foreach ($pending as $p): $match = momo_match($p); ?>
         <div class="row">
-          <div><b><?= e($p['plate_number']) ?> · <?= e(money($p['amount_paid'])) ?></b><div class="meta"><?= e($p['momo_network']) ?> <?= e($p['momo_phone']) ?></div></div>
-          <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="payment_id" value="<?= (int) $p['payment_id'] ?>"><div class="btn-row"><button class="btn btn-primary" name="action" value="verify">Verify</button><button class="btn" name="action" value="reject_payment">Reject</button></div></form>
+          <div><b><?= e($p['plate_number']) ?> · <?= e(money($p['amount_paid'])) ?></b><div class="meta">Ticket <?= e($p['ticket_number']) ?> · <?= e($p['momo_network']) ?> <?= e($p['momo_phone']) ?> · by <?= e(strtolower($p['channel'])) ?><br>Transaction ID <b><?= e($p['provider_ref'] ?: 'none') ?></b><br><span class="<?= $match['ok'] ? 'ok-text' : 'bad-text' ?>"><?= e($match['reason']) ?></span></div></div>
+          <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="payment_id" value="<?= (int) $p['payment_id'] ?>"><div class="btn-row"><button class="btn btn-primary" name="action" value="verify" <?= $match['ok'] ? '' : 'disabled' ?>>Verify</button><button class="btn" name="action" value="reject_payment" data-confirm="Reject this payment? The fine becomes unpaid again.">Reject</button></div></form>
         </div>
       <?php endforeach; ?>
     </div>
@@ -301,7 +312,7 @@ render_header('Officer desk · GhanaFinePay', $user);
       <div class="row">
         <div><b><?= e($c['plate_number']) ?></b> · <?= e($c['full_name']) ?> <?= $c['owner_id'] ? '<span class="badge OVERDUE">HAS AN OWNER</span>' : '' ?>
           <div class="meta"><?= e($c['ghana_card']) ?> · <?= e($c['phone']) ?> · <?= (int) $c['fines'] ?> fine(s) on this plate</div></div>
-        <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="claim_id" value="<?= (int) $c['claim_id'] ?>"><div class="btn-row"><button class="btn btn-primary" name="action" value="approve_claim">Approve</button><button class="btn" name="action" value="reject_claim">Reject</button></div></form>
+        <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="claim_id" value="<?= (int) $c['claim_id'] ?>"><div class="btn-row"><button class="btn btn-primary" name="action" value="approve_claim" data-confirm="Link this plate to the account?">Approve</button><button class="btn" name="action" value="reject_claim">Reject</button></div></form>
       </div>
     <?php endforeach; ?>
   </div>
@@ -309,10 +320,12 @@ render_header('Officer desk · GhanaFinePay', $user);
   <div class="glass pad" style="margin-bottom:16px">
     <p class="sec">Camera detections to review</p>
     <?php if (!$reviews): ?><p class="empty">No detections waiting. Camera fines only reach the owner after an officer approves them.</p><?php endif; ?>
-    <?php foreach ($reviews as $r): $court = $r['offence_code'] === 'REPEAT'; ?>
+    <?php foreach ($reviews as $r): $o = camera_outcome((int) $r['vehicle_id']); ?>
       <div class="row">
-        <div><b><?= e($r['plate_number']) ?></b> <?= $r['vehicle_type'] === 'dealer' ? '<span class="badge PENDING">DEALER</span>' : ($r['vehicle_type'] === 'foreign' ? '<span class="badge PENDING">FOREIGN</span>' : '') ?> · <?= $court ? 'Court referral (offence #' . (int) $r['offence_count_24months'] . ')' : e(money($r['fine_amount'])) . ' · offence #' . (int) $r['offence_count_24months'] ?>
-          <div class="meta"><?= e($r['location']) ?> · <?= e(date('j M, H:i', strtotime($r['created_at']))) ?></div></div>
+        <div><b><?= e($r['plate_number']) ?></b> <?= $r['vehicle_type'] === 'dealer' ? '<span class="badge PENDING">DEALER</span>' : ($r['vehicle_type'] === 'foreign' ? '<span class="badge PENDING">FOREIGN</span>' : '') ?> · If approved: <?= $o['status'] === 'COURT' ? 'court referral' : e(money($o['amount'])) ?> · offence #<?= $o['count'] ?>
+          <div class="meta"><?= e($r['location']) ?> · <?= e(date('j M, H:i', strtotime($r['created_at']))) ?><?= $r['camera_id'] ? ' · ' . e($r['camera_id']) : '' ?><br>
+          Plate reading: <?php if ($r['confidence'] === null): ?><span class="bad-text">no confidence given</span><?php else: ?><span class="<?= $r['confidence'] < LOW_CONFIDENCE ? 'bad-text' : 'ok-text' ?>"><?= round($r['confidence'] * 100) ?>% sure<?= $r['confidence'] < LOW_CONFIDENCE ? ', check the image' : '' ?></span><?php endif; ?>
+          · <?php if ($r['evidence_image']): ?><a class="link" href="<?= e($r['evidence_image']) ?>" target="_blank" rel="noopener noreferrer">View evidence</a><?php else: ?>no image sent<?php endif; ?></div></div>
         <div class="btn-row">
           <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="approve_review"><input type="hidden" name="fine_id" value="<?= (int) $r['fine_id'] ?>"><button class="btn btn-primary">Approve</button></form>
           <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="reject_review"><input type="hidden" name="fine_id" value="<?= (int) $r['fine_id'] ?>"><button class="btn">Reject</button></form>
@@ -330,7 +343,7 @@ render_header('Officer desk · GhanaFinePay', $user);
         <div style="flex:1;min-width:240px"><b><?= e($c['plate_number']) ?> · <?= e(money($c['fine_amount'])) ?></b> <span class="meta"><?= e($c['offence_type']) ?> · <?= e($c['full_name']) ?></span>
           <div class="meta" style="margin-top:6px">“<?= e($c['reason']) ?>”</div>
           <input class="input" name="note" placeholder="Note to the citizen (optional)" style="margin-top:8px"></div>
-        <div class="btn-row"><button class="btn btn-primary" name="action" value="dismiss_contest" title="Accept the contest and cancel the fine">Cancel fine</button><button class="btn" name="action" value="uphold_contest" title="The fine stands: 14 more days to pay">Uphold fine</button></div>
+        <div class="btn-row"><button class="btn btn-primary" name="action" value="dismiss_contest" data-confirm="Accept the contest and cancel this fine?" title="Accept the contest and cancel the fine">Cancel fine</button><button class="btn" name="action" value="uphold_contest" data-confirm="Uphold this fine? The citizen cannot contest it again." title="The fine stands: 14 more days to pay">Uphold fine</button></div>
       </form>
     <?php endforeach; ?>
   </div>
@@ -342,7 +355,7 @@ render_header('Officer desk · GhanaFinePay', $user);
       <div class="row">
         <div><b><?= e($o['plate_number']) ?> · <?= e(money($o['fine_amount'])) ?></b> <span class="badge OVERDUE">OVERDUE <?= max(1, abs((int) days_left($o['due_date'], $now))) ?>d</span>
           <div class="meta"><?= e($o['offence_type']) ?> · was due <?= e(fmt_date($o['due_date'])) ?></div></div>
-        <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="refer_court"><input type="hidden" name="fine_id" value="<?= (int) $o['fine_id'] ?>"><button class="btn">Refer to court</button></form>
+        <form method="post" action="<?= e(u('/officer.php')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="refer_court"><input type="hidden" name="fine_id" value="<?= (int) $o['fine_id'] ?>"><button class="btn" data-confirm="Refer this fine to court? This cannot be undone here.">Refer to court</button></form>
       </div>
     <?php endforeach; ?>
   </div>
@@ -350,16 +363,16 @@ render_header('Officer desk · GhanaFinePay', $user);
   <div class="glass pad">
     <p class="sec">Recent fines</p>
     <div class="tablewrap"><table>
-      <thead><tr><th>#</th><th>Plate</th><th>Offence</th><th>Location</th><th>GH¢</th><th>Status</th><th>Source</th></tr></thead>
+      <thead><tr><th>Ticket</th><th>Plate</th><th>Offence</th><th>Location</th><th>GH¢</th><th>Status</th><th>Source</th></tr></thead>
       <tbody>
         <?php foreach ($recent as $f): ?>
-          <tr><td><?= (int) $f['fine_id'] ?></td><td><?= e($f['plate_number']) ?></td><td><?= e($f['offence_type']) ?></td><td><?= e($f['location']) ?></td><td><?= e((string) (float) $f['fine_amount']) ?></td><td><?= badge($f['fine_status']) ?></td><td><?= e($f['source']) ?></td></tr>
+          <tr><td><?= e($f['ticket_number'] ?? 'In review') ?></td><td><?= e($f['plate_number']) ?></td><td><?= e($f['offence_type']) ?></td><td><?= e($f['location']) ?></td><td><?= e((string) (float) $f['fine_amount']) ?></td><td><?= badge($f['fine_status']) ?></td><td><?= e($f['source']) ?></td></tr>
         <?php endforeach; ?>
       </tbody>
     </table></div>
   </div>
 </div>
-<script>
+<script nonce="<?= csp_nonce() ?>">
 (function(){
   var sel = document.getElementById('offence');
   function upd(){

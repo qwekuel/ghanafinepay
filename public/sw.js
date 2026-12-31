@@ -1,7 +1,7 @@
 // GhanaFinePay service worker: lets the app install and shows an offline page.
 // Rules: API calls and dynamic pages are NEVER cached (fines and payments must always be live).
 const BASE = new URL('./', self.location).pathname;           // folder the app is served from, ends with "/"
-const CACHE = 'gfp-php-v3';
+const CACHE = 'gfp-php-v4';
 const SHELL = [BASE + 'assets/styles.css', BASE + 'offline.html', BASE + 'icons/icon-192.png', BASE + 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

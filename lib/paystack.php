@@ -76,6 +76,11 @@ function paystack_valid_signature(string $rawBody, ?string $signature): bool {
     return hash_equals(hash_hmac('sha512', $rawBody, paystack_secret()), $signature);
 }
 
+/** @param array<string, mixed> $tx Provider answer. Only the exact amount in cedis settles a fine. */
+function paystack_amount_ok(array $tx, float|int|string $expected): bool {
+    return ($tx['currency'] ?? '') === 'GHS' && (int) ($tx['amount'] ?? 0) === to_pesewas($expected);
+}
+
 /**
  * Confirm a Paystack payment with Paystack itself (never trust the browser) and mark it PAID.
  * Returns ['status'=>..., 'payment_id'=>...] or ['code'=>int, 'error'=>string].
@@ -93,7 +98,7 @@ function paystack_settle(string $reference): array {
     }
     if ($status !== 'success') return ['status' => $status, 'payment_id' => (int) $pay['payment_id']]; // abandoned / pending / ongoing
 
-    if (($tx['currency'] ?? '') !== 'GHS' || (int) $tx['amount'] !== to_pesewas($pay['amount_paid'])) {
+    if (!paystack_amount_ok($tx, $pay['amount_paid'])) {
         error_log("Paystack amount mismatch $reference");
         return ['code' => 409, 'error' => 'Paid amount does not match the fine. Contact support.'];
     }
@@ -101,11 +106,11 @@ function paystack_settle(string $reference): array {
     $pdo = db();
     $pdo->beginTransaction();
     try {
-        $lock = q_one("SELECT payment_id FROM payments WHERE payment_id=? AND payment_status='PENDING' FOR UPDATE", [$pay['payment_id']]);
+        $lock = q_one("SELECT payment_id FROM payments WHERE payment_id=? AND payment_status <> 'PAID' FOR UPDATE", [$pay['payment_id']]); // a declined try can still succeed later
         if (!$lock) { $pdo->rollBack(); return ['status' => 'success', 'payment_id' => (int) $pay['payment_id']]; } // webhook and redirect raced
         $fine = q_one('SELECT fine_status FROM fines WHERE fine_id=? FOR UPDATE', [$pay['fine_id']]);
-        q("UPDATE payments SET payment_status='PAID', verified_at=NOW() WHERE payment_id=?", [$pay['payment_id']]);
         $payable = in_array($fine['fine_status'], ['UNPAID', 'PENDING'], true);
+        q("UPDATE payments SET payment_status='PAID', verified_at=NOW(), receipt_number=COALESCE(receipt_number, ?), refund_status=? WHERE payment_id=?", [new_receipt(), $payable ? 'NONE' : 'DUE', $pay['payment_id']]);
         if (!$payable) {
             // Fine already settled, cancelled, contested or in court: leave it alone and flag the money for review/refund.
             q('INSERT INTO audit_logs (action, table_name, record_id, details) VALUES (?,?,?,?)',
@@ -119,7 +124,7 @@ function paystack_settle(string $reference): array {
         }
         $pdo->commit();
         $ph = q_one('SELECT momo_phone FROM payments WHERE payment_id=?', [$pay['payment_id']]);
-        if (!$payable && $fine['fine_status'] !== 'PAID') return ['status' => 'review', 'payment_id' => (int) $pay['payment_id']];
+        if (!$payable) return ['status' => 'review', 'payment_id' => (int) $pay['payment_id']];
         if ($ph && $payable) send_sms($ph['momo_phone'], 'GhanaFinePay: payment of ' . money($pay['amount_paid']) . ' received. Your fine is PAID. Thank you.', (int) $pay['fine_id']);
         return ['status' => 'success', 'payment_id' => (int) $pay['payment_id']];
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }

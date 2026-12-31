@@ -20,7 +20,7 @@
 <div class="pilot" role="note"><b>Academic pilot</b> · Final year project · Test data and test payments only · Not affiliated with the Ghana Police Service</div>
 <?php if ($user): $label = ['citizen' => 'Citizen', 'officer' => 'Officer', 'admin' => 'Admin'][$user['role']] ?? ''; ?>
 <header class="topbar">
-  <div class="logo"><?= brand_mark() ?>GhanaFinePay</div>
+  <a class="logo" href="<?= e(u(dashboard_for($user['role']))) ?>"><?= brand_mark() ?>GhanaFinePay</a>
   <div class="me">
     <span class="chip <?= e($user['role']) ?>"><?= e($label) ?></span>
     <div class="avatar"><?= e(mb_substr($user['full_name'] ?: '?', 0, 1)) ?></div>

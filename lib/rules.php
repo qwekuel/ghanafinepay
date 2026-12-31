@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Business rules: plates (including dealer plates), the 14-day pay-or-contest window, fine creation and owner notification.
 
 const FINE_DAYS = 14;               // days a citizen has to pay or contest
-const COUNTED_STATUSES_SQL = "fine_status <> 'CANCELLED'"; // cancelled fines never count toward the 24-month ladder
+const LOW_CONFIDENCE = 0.8;         // camera readings below this are flagged for the officer
 
 // ---- plates (Ghana standard, dealer, and foreign when explicitly allowed) -------------------------------------------------------------
 /** "gt 1234 22" -> GT-1234-22, "dv123" -> DV-123 */
@@ -45,25 +45,45 @@ function is_overdue(array $fine, ?string $now = null): bool {
 }
 
 // ---- fines ----------------------------------------------------------------
+/** Ten random digits: easy to type on any phone and impossible to guess in sequence. */
+function new_ticket(): string { return str_pad((string) random_int(0, 9999999999), 10, '0', STR_PAD_LEFT); }
+
+/**
+ * Minutes in which the same camera location seeing the same plate again counts as one event.
+ */
+function camera_repeat_minutes(): int { return max(0, (int) env('ANPR_REPEAT_MINUTES', '10')); }
+
+/**
+ * What a camera detection becomes if approved now. Only approved fines count as earlier offences.
+ * @return array{count: int, status: string, amount: int, code: string, type: string}
+ */
+function camera_outcome(int $vehicleId): array {
+    $count = offence_count_24m($vehicleId);
+    $fine = camera_fine($count);
+    return is_array($fine)
+        ? ['count' => $count, 'status' => 'COURT', 'amount' => 0, 'code' => 'REPEAT', 'type' => '6TH+ OFFENCE WITHIN 24 MONTHS - ' . $fine['msg']]
+        : ['count' => $count, 'status' => 'UNPAID', 'amount' => $fine, 'code' => 'SPEEDING', 'type' => 'SPEEDING (Camera)'];
+}
+
 /** Insert a fine whose pay-or-contest deadline is FINE_DAYS from now. Run inside a transaction. */
 function insert_fine(int $vehicleId, string $code, string $type, string $location, float $amount, string $status, string $source,
                      ?int $officerId, int $count, ?float $lat = null, ?float $lng = null, ?string $image = null): int {
-    q('INSERT INTO fines (vehicle_id, offence_code, offence_type, location, fine_amount, fine_status, source, officer_id, offence_count_24months, latitude, longitude, evidence_image, due_date)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?, DATE_ADD(NOW(), INTERVAL 14 DAY))',
-        [$vehicleId, $code, $type, $location, $amount, $status, $source, $officerId, $count, $lat, $lng, $image]);
+    q('INSERT INTO fines (vehicle_id, offence_code, offence_type, location, fine_amount, fine_status, source, officer_id, offence_count_24months, latitude, longitude, evidence_image, ticket_number, due_date)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, DATE_ADD(NOW(), INTERVAL 14 DAY))',
+        [$vehicleId, $code, $type, $location, $amount, $status, $source, $officerId, $count, $lat, $lng, $image, new_ticket()]);
     return (int) db()->lastInsertId();
 }
 
 /** Text the owner receives when a fine becomes active. Returns false when the plate has no registered owner. */
 function notify_fine(int $fineId): bool {
-    $f = q_one('SELECT f.fine_amount, f.offence_type, f.location, f.due_date, f.fine_status, v.plate_number, u.phone
-                FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id LEFT JOIN users u ON v.owner_id=u.user_id WHERE f.fine_id=?', [$fineId]);
+    $f = q_one('SELECT f.fine_amount, f.offence_type, f.location, f.due_date, f.fine_status, f.ticket_number, v.plate_number, u.phone
+                FROM fines f JOIN vehicles v ON f.vehicle_id=v.vehicle_id LEFT JOIN users u ON u.user_id=COALESCE(f.liable_id, v.owner_id) WHERE f.fine_id=?', [$fineId]);
     if (!$f || !$f['phone']) return false;
     if ($f['fine_status'] === 'COURT') {
         $msg = "GhanaFinePay: {$f['plate_number']} has been referred to court ({$f['offence_type']}). Log in to see details.";
     } else {
-        $msg = sprintf('GhanaFinePay: %s fined GH¢%s for %s at %s. Pay or contest within %d days (by %s): %s',
-            $f['plate_number'], number_format((float) $f['fine_amount'], 2), $f['offence_type'], $f['location'], FINE_DAYS, fmt_date($f['due_date']), app_url());
+        $msg = sprintf('GhanaFinePay: %s fined GH¢%s for %s at %s. Ticket %s. Pay or contest within %d days (by %s): %s',
+            $f['plate_number'], number_format((float) $f['fine_amount'], 2), $f['offence_type'], $f['location'], $f['ticket_number'], FINE_DAYS, fmt_date($f['due_date']), app_url());
     }
     send_sms($f['phone'], $msg, $fineId);
     return true;

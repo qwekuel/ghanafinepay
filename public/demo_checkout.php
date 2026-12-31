@@ -6,10 +6,10 @@ if (!demo_mode()) { http_response_code(404); exit('Not found'); }
 $user = require_login('citizen');
 
 $ref = (string) ($_GET['reference'] ?? $_POST['reference'] ?? '');
-$p = q_one("SELECT p.payment_id, p.momo_phone, p.amount_paid, p.payment_status, f.offence_type, v.plate_number, v.owner_id
+$p = q_one("SELECT p.payment_id, p.momo_phone, p.amount_paid, p.payment_status, f.offence_type, v.plate_number, p.payer_id
             FROM payments p JOIN fines f ON p.fine_id=f.fine_id JOIN vehicles v ON f.vehicle_id=v.vehicle_id
             WHERE p.momo_txn_ref=? AND p.momo_txn_ref LIKE 'PSK%'", [$ref]);
-if (!$p || (int) $p['owner_id'] !== $user['user_id']) { flash('Payment not found'); redirect('/citizen.php'); }
+if (!$p || (int) $p['payer_id'] !== $user['user_id']) { flash('Payment not found'); redirect('/citizen.php'); }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();

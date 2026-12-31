@@ -52,7 +52,7 @@ function send_code(array $user, string $purpose): void {
     q('INSERT INTO otp_codes (user_id, purpose, code_hash, expires_at) VALUES (?,?,?, DATE_ADD(NOW(), INTERVAL ' . CODE_MINUTES . ' MINUTE))',
         [$user['user_id'], $purpose, password_hash($code, PASSWORD_BCRYPT, ['cost' => 8])]);
     send_sms($user['phone'], "GhanaFinePay: your code is $code. It expires in " . CODE_MINUTES . ' minutes.', null, 'GhanaFinePay: your code is ******.');
-    if (show_codes()) $_SESSION['pilot_code'] = $code;
+    if (show_codes() && $user['role'] === 'citizen') $_SESSION['pilot_code'] = $code; // never for staff: anyone could read it
 }
 
 /** True once for the right, unexpired code. A code dies after 5 wrong tries. */
@@ -97,6 +97,16 @@ function totp_login(array $user, string $code): bool {
 }
 function staff_2fa_required(): bool {
     return env('REQUIRE_STAFF_2FA', env('APP_ENV') === 'production' ? '1' : '0') === '1';
+}
+
+// ---- rate limits -----------------------------------------------------------
+/** Counts one hit; false once $max is passed within $seconds. */
+function allow_hit(string $what, string $who, int $max, int $seconds): bool {
+    $bucket = hash('sha256', "$what|$who");
+    if (random_int(1, 100) === 1) q('DELETE FROM rate_limits WHERE resets_at < NOW()');
+    q('INSERT INTO rate_limits (bucket, hits, resets_at) VALUES (?, 1, DATE_ADD(NOW(), INTERVAL ? SECOND))
+       ON DUPLICATE KEY UPDATE hits = IF(resets_at < NOW(), 1, hits + 1), resets_at = IF(resets_at < NOW(), VALUES(resets_at), resets_at)', [$bucket, $seconds]);
+    return (int) q_one('SELECT hits FROM rate_limits WHERE bucket=?', [$bucket])['hits'] <= $max;
 }
 
 // ---- plate ownership -------------------------------------------------------

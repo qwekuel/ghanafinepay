@@ -20,10 +20,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $user = q_one('SELECT * FROM users WHERE phone=? AND is_active=1', [$phone]);
     // Same message for unknown phone, wrong password and locked account (no account enumeration)
-    $bad = 'Invalid phone or password. After 5 wrong tries an account is locked for 15 minutes.';
+    $bad = 'Wrong phone number or password. After 5 wrong tries an account is locked for 15 minutes.';
     if (ip_blocked($ip) || ($user && is_locked($user))) {
         $error = $bad;
-    } elseif ($phone === '' || $password === '' || !$user || !password_verify($password, $user['password_hash'])) {
+    } elseif ($phone === '' || $password === '' || !password_verify($password, $user['password_hash'] ?? '$2y$12$LdAjOqu4N38Vy545trNoS.Obe0yt0oU79sikvHA6h68fg3VkByEVa') || !$user) {
         record_failure($user, $ip);
         $error = $bad;
     } elseif ($role !== '' && $user['role'] !== $role) {
@@ -69,18 +69,18 @@ render_header('Sign in · GhanaFinePay');
         <button type="button" data-role="<?= $v ?>" class="<?= $form['role'] === $v ? 'on' : '' ?>"><?= $l ?></button>
       <?php endforeach; ?>
     </div>
-    <label class="field"><span>Phone</span><input class="input" name="phone" id="phone" required value="<?= e($form['phone']) ?>" placeholder="024XXXXXXX or +228..." inputmode="tel"></label>
-    <label class="field"><span>Password</span><input class="input" name="password" id="password" required type="password" placeholder="Your password"></label>
+    <label class="field"><span>Phone</span><input class="input" name="phone" id="phone" required value="<?= e($form['phone']) ?>" placeholder="024XXXXXXX or +228..." inputmode="tel" autocomplete="username"></label>
+    <label class="field"><span>Password</span><input class="input" name="password" id="password" required type="password" autocomplete="current-password" placeholder="Your password"></label>
     <button class="btn btn-primary btn-block">Sign in</button>
     <?php if (demo_mode()): ?>
     <div class="demo">Demo: <button type="button" id="fillDemo">Fill <span id="demoRole"><?= e($form['role']) ?></span> login</button></div>
     <div class="demo" id="foreignDemo"<?= $form['role'] === 'citizen' ? '' : ' style="display:none"' ?>>Foreign national:
       <?php foreach (DEMO_FOREIGN as $cc => $d): ?><button type="button" data-phone="<?= e($d['phone']) ?>"><?= e(ECOWAS_COUNTRIES[$cc]) ?></button> <?php endforeach; ?></div>
     <?php endif; ?>
-    <p class="sub" style="margin-top:16px;margin-bottom:0"><a class="link" href="<?= u('/forgot.php') ?>">Forgot password?</a> · No account? <a class="link" href="<?= u('/signup.php') ?>">Create one</a></p>
+    <p class="sub" style="margin-top:16px;margin-bottom:0"><a class="link" href="<?= u('/forgot.php') ?>">Forgot password?</a> · No account? <a class="link" href="<?= u('/signup.php') ?>">Create one</a><br><a class="link" href="<?= u('/ticket.php') ?>">Check a ticket without signing in</a><?php if (env('APP_ENV') !== 'production'): ?> · <a class="link" href="<?= u('/ussd.php') ?>">USSD demo</a><?php endif; ?></p>
   </form>
 </div>
-<script>
+<script nonce="<?= csp_nonce() ?>">
 (function(){
   var demo = <?= json_encode(demo_mode() ? $demo : []) ?>, role = document.getElementById('role');
   document.querySelectorAll('.seg button').forEach(function(b){

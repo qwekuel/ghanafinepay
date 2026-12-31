@@ -96,7 +96,7 @@ render_header('Account · GhanaFinePay', $user);
         <label class="field"><span>Code from your app</span><input class="input" name="code" required inputmode="numeric" maxlength="6"></label>
         <button class="btn btn-primary">Turn on</button>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-        <script>if (window.QRCode) { var q = document.getElementById('qr'); new QRCode(q, {text: q.dataset.uri, width: 180, height: 180}); }</script>
+        <script nonce="<?= csp_nonce() ?>">if (window.QRCode) { var q = document.getElementById('qr'); new QRCode(q, {text: q.dataset.uri, width: 180, height: 180}); }</script>
       <?php endif; ?>
     </form>
   <?php else: ?>

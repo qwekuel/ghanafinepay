@@ -2,7 +2,9 @@
 declare(strict_types=1);
 // Invented test data for the pilot. Every person, number, card and plate here is made up.
 require_once __DIR__ . '/../config/db.php';
-require_once __DIR__ . '/rules.php';
+require_once __DIR__ . '/payments.php';
+require_once __DIR__ . '/security.php';
+require_once __DIR__ . '/offences.php';
 require_once __DIR__ . '/demo_foreign.php';
 
 /** Fills an empty database. Returns false (and changes nothing) if accounts already exist. */
@@ -36,13 +38,13 @@ function seed_sample(): bool {
     $ago = fn(int $days) => date('Y-m-d H:i:s', time() - $days * 86400);
     $fine = function (int $vid, string $code, string $type, string $loc, float $amt, string $status, string $src, ?int $off, int $count, int $daysAgo) use ($ago) {
         // due date = 14 days after the fine was issued
-        q('INSERT INTO fines (vehicle_id, offence_code, offence_type, location, fine_amount, fine_status, source, officer_id, offence_count_24months, created_at, due_date) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-            [$vid, $code, $type, $loc, $amt, $status, $src, $off, $count, $ago($daysAgo), $ago($daysAgo - FINE_DAYS)]);
+        q('INSERT INTO fines (vehicle_id, offence_code, offence_type, location, fine_amount, fine_status, source, officer_id, offence_count_24months, created_at, due_date, ticket_number) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$vid, $code, $type, $loc, $amt, $status, $src, $off, $count, $ago($daysAgo), $ago($daysAgo - FINE_DAYS), $status === 'REVIEW' ? null : new_ticket()]);
         return (int) db()->lastInsertId();
     };
     $pay = function (int $fid, string $ref, string $phone, float $amt, string $status, string $rcp, ?int $by, string $net = 'MTN') use ($ago) {
-        q('INSERT INTO payments (fine_id, momo_network, momo_txn_ref, momo_phone, amount_paid, payment_status, verified_by, verified_at, receipt_number, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-            [$fid, $net, $ref, $phone, $amt, $status, $by, $status === 'PAID' ? $ago(1) : null, $rcp, $ago(2)]);
+        q('INSERT INTO payments (fine_id, momo_network, momo_txn_ref, momo_phone, amount_paid, payment_status, verified_by, verified_at, receipt_number, created_at, provider_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+            [$fid, $net, $ref, $phone, $amt, $status, $by, $status === 'PAID' ? $ago(1) : null, $status === 'PAID' ? $rcp : null, $ago(2), str_starts_with($ref, 'MOMO') ? substr($ref, -10) : null]);
     };
 
     // Prince: one unpaid (try Paystack), one unpaid (try manual MoMo), one paid (receipt)
@@ -105,6 +107,12 @@ function seed_sample(): bool {
     $yaw = $ins('Yaw Test', '0242222224', 'GHA-000000004', 'citizen', null);
     q('UPDATE users SET phone_verified_at=NOW() WHERE user_id=?', [$yaw]);
     q("INSERT INTO ownership_claims (user_id, vehicle_id, vehicle_type) VALUES (?,?,'private')", [$yaw, $v3]);
+    q('UPDATE payments p JOIN fines f ON p.fine_id=f.fine_id JOIN vehicles v ON f.vehicle_id=v.vehicle_id SET p.payer_id=v.owner_id');
+    q("UPDATE fines SET confidence=0.970, camera_id='CAM-01' WHERE fine_status='REVIEW'");
+    q("UPDATE fines SET confidence=0.550 WHERE fine_status='REVIEW' ORDER BY fine_id LIMIT 1");
+    // Provider statement for the waiting payments: one agrees, one shows a smaller amount, one is missing
+    $line = fn(string $ref, string $net, string $phone, string $amt) => add_statement_line(['ref' => $ref, 'network' => $net, 'phone' => $phone, 'amount' => $amt, 'time' => $ago(2)], 'SIMULATOR');
+    $line('0000000002', 'TELECEL', '0245550101', '240'); $line('0000000003', 'AIRTELTIGO', '0207770202', '50');
     db()->commit();
     return true;
 }

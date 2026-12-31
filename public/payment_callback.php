@@ -12,10 +12,10 @@ $status = 'checking'; $error = '';
 if (!preg_match('/^PSK\d+$/', $reference)) {
     $status = 'error'; $error = 'No payment reference found.';
 } else {
-    $own = q_one("SELECT v.owner_id FROM payments p JOIN fines f ON p.fine_id=f.fine_id JOIN vehicles v ON f.vehicle_id=v.vehicle_id
+    $own = q_one("SELECT p.payer_id FROM payments p JOIN fines f ON p.fine_id=f.fine_id JOIN vehicles v ON f.vehicle_id=v.vehicle_id
                   WHERE p.momo_txn_ref=? AND p.momo_txn_ref LIKE 'PSK%'", [$reference]);
     if (!$own) { $status = 'error'; $error = 'Payment not found'; }
-    elseif ((int) $own['owner_id'] !== $user['user_id']) { $status = 'error'; $error = 'Not your payment'; }
+    elseif ((int) $own['payer_id'] !== $user['user_id']) { $status = 'error'; $error = 'Not your payment'; }
     else {
         try {
             $r = paystack_settle($reference);
@@ -31,7 +31,7 @@ if (!preg_match('/^PSK\d+$/', $reference)) {
 
 $text = [
     'checking' => ['Confirming your payment…', 'Please wait while we check with Paystack. Approve the prompt on your phone if you see one.'],
-    'review' => ['Payment received, needs review', 'Your fine could not be marked PAID because its status changed. Keep your reference and contact support about a refund.'],
+    'review' => ['Payment received, needs review', 'Your fine could not be marked PAID because it was already settled or its status changed. The payment is on the refund list. Keep your reference and contact support.'],
     'success' => ['Payment received', 'Your fine is now marked PAID. You can view the receipt on your dashboard.'],
     'failed' => ['Payment failed', 'You have not been charged for this fine. Please try again.'],
     'abandoned' => ['Payment not completed', 'The payment was cancelled or not finished. Your fine is still unpaid.'],
@@ -42,7 +42,7 @@ $text = [
 render_header('Payment · GhanaFinePay', $user);
 if ($status === 'checking') {
     $next = u('/payment_callback.php') . '?' . http_build_query(['reference' => $reference, 'tries' => $tries + 1]);
-    echo '<script>setTimeout(function(){location.href=' . json_encode($next) . ';},4000);</script>';
+    echo '<script nonce="' . csp_nonce() . '">setTimeout(function(){location.href=' . json_encode($next) . ';},4000);</script>';
 }
 ?>
 <div class="wrap">

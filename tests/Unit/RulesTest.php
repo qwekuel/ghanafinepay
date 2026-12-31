@@ -28,6 +28,14 @@ final class RulesTest extends TestCase
         self::assertTrue(is_overdue($fine, '2026-01-15 12:01:00'));
     }
 
+    /** TC-02 (Paystack) */
+    public function testPaystackAmountAndCurrencyMustMatch(): void
+    {
+        self::assertTrue(paystack_amount_ok(['currency' => 'GHS', 'amount' => 20000], '200.00'));
+        self::assertFalse(paystack_amount_ok(['currency' => 'GHS', 'amount' => 5000], '200.00'));
+        self::assertFalse(paystack_amount_ok(['currency' => 'NGN', 'amount' => 20000], '200.00'));
+    }
+
     public function testLivePaystackKeysAreRefused(): void
     {
         $old = getenv('PAYSTACK_SECRET_KEY');
