@@ -39,6 +39,7 @@ if ($method === 'GET' && $path === '/fines/offences/list') json_out(offences());
 if ($method === 'POST' && $path === '/anpr/detect') {
     if (!allow_hit('anpr', $_SERVER['REMOTE_ADDR'] ?? '', (int) env('ANPR_MAX_PER_MINUTE', '120'), 60)) { header('Retry-After: 60'); json_out(['error' => 'Too many requests'], 429); }
     $key = env('ANPR_API_KEY');
+    if (hosted() && in_array('ANPR_API_KEY', hosted_problems(), true)) $key = null; // never accept the published sample key online
     if (!$key || !hash_equals($key, (string) ($_SERVER['HTTP_X_API_KEY'] ?? ''))) json_out(['error' => 'Invalid API key'], 401);
 
     $b = json_body();

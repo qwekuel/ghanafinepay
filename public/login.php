@@ -82,6 +82,7 @@ render_header('Sign in · GhanaFinePay');
 </div>
 <script nonce="<?= csp_nonce() ?>">
 (function(){
+  var demoPassword = <?= json_encode(hosted() ? '' : '123456') ?>; // online, the presenter types it
   var demo = <?= json_encode(demo_mode() ? $demo : []) ?>, role = document.getElementById('role');
   document.querySelectorAll('.seg button').forEach(function(b){
     b.addEventListener('click', function(){
@@ -95,13 +96,13 @@ render_header('Sign in · GhanaFinePay');
   document.querySelectorAll('#foreignDemo button').forEach(function(b){
     b.addEventListener('click', function(){
       document.getElementById('phone').value = b.dataset.phone;
-      document.getElementById('password').value = '123456';
+      document.getElementById('password').value = demoPassword;
     });
   });
   var fill = document.getElementById('fillDemo');
   if (fill) fill.addEventListener('click', function(){
     document.getElementById('phone').value = demo[role.value];
-    document.getElementById('password').value = '123456';
+    document.getElementById('password').value = demoPassword;
   });
 })();
 </script>

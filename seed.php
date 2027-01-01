@@ -11,5 +11,5 @@ if (in_array('--fresh', $argv, true)) {
 }
 run_migrations();
 echo seed_sample()
-    ? "Test data added. Password 123456: citizen 0242222222, officer 0241111111, admin 0240000000\n"
+    ? "Test data added. Password " . (hosted() ? 'is SEED_PASSWORD from .env' : '123456') . ": citizen 0242222222, officer 0241111111, admin 0240000000\n"
     : "Accounts already exist, nothing added. Use --fresh to reset.\n";

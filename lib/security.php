@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Account security: phone format, passwords, lockout, one-time codes, staff two-step sign-in, plate claims.
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/hosted.php';
 
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
@@ -52,7 +53,8 @@ function send_code(array $user, string $purpose): void {
     q('INSERT INTO otp_codes (user_id, purpose, code_hash, expires_at) VALUES (?,?,?, DATE_ADD(NOW(), INTERVAL ' . CODE_MINUTES . ' MINUTE))',
         [$user['user_id'], $purpose, password_hash($code, PASSWORD_BCRYPT, ['cost' => 8])]);
     send_sms($user['phone'], "GhanaFinePay: your code is $code. It expires in " . CODE_MINUTES . ' minutes.', null, 'GhanaFinePay: your code is ******.');
-    if (show_codes() && $user['role'] === 'citizen') $_SESSION['pilot_code'] = $code; // never for staff: anyone could read it
+    // Online, only a new sign-up sees its code: a reset code on screen would let anyone take over an account
+    if (show_codes() && $user['role'] === 'citizen' && ($purpose === 'VERIFY' || !hosted())) $_SESSION['pilot_code'] = $code; // never for staff: anyone could read it
 }
 
 /** True once for the right, unexpired code. A code dies after 5 wrong tries. */

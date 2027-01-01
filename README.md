@@ -57,6 +57,9 @@ curl -X POST http://localhost:8080/api/anpr/detect -H "Content-Type: application
   -d '{"plate_number":"GT-1234-22","location":"Test road","camera_id":"CAM-01","confidence":0.94}'
 ```
 
+## Put it online
+See [HOSTING.md](HOSTING.md). Never host it with the local `.env`.
+
 ## USSD
 `ussd.php` simulates a phone. `POST /api/ussd?key=<USSD_KEY>` answers in Africa's Talking's format, but has not been tested against their gateway. `*713*45#` is only an example code.
 

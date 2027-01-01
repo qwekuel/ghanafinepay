@@ -1,5 +1,6 @@
 # Secrets: never upload
 .env
+.env.local
 
 # Local database, lock files and logs
 data/*

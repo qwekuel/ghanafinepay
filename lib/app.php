@@ -6,6 +6,7 @@ require_once __DIR__ . '/sms.php';
 require_once __DIR__ . '/rules.php';
 require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/payments.php';
+require_once __DIR__ . '/hosted.php';
 
 // ------------------------------------------------------------ session
 function start_session(): void {
@@ -89,6 +90,9 @@ function csrf_check(): void {
         exit('Session expired. Go back, refresh the page and try again.');
     }
 }
+
+// Online copy: nothing opens without the shared site password
+require_site_password();
 
 // ------------------------------------------------------------ auth
 function current_user(): ?array { return $_SESSION['user'] ?? null; }

@@ -7,6 +7,7 @@ require_once __DIR__ . '/../lib/seed.php';
 require_once __DIR__ . '/../lib/migrate.php';
 
 $local = in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
+if (hosted()) { http_response_code(404); exit('Not found'); } // online, use seed.php over SSH
 $lockFile = __DIR__ . '/../data/setup.lock';
 $locked = is_file($lockFile);
 $checks = [

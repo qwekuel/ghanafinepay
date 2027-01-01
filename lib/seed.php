@@ -10,8 +10,9 @@ require_once __DIR__ . '/demo_foreign.php';
 /** Fills an empty database. Returns false (and changes nothing) if accounts already exist. */
 function seed_sample(): bool {
     if ((int) q_one('SELECT COUNT(*) AS n FROM users')['n'] > 0) return false;
+    if (hosted() && ($problem = hosted_problems())) throw new RuntimeException('Fix .env first: ' . implode(', ', $problem));
     db()->beginTransaction();
-    $hash = password_hash('123456', PASSWORD_BCRYPT, ['cost' => 10]);
+    $hash = password_hash(seed_password(), PASSWORD_BCRYPT, ['cost' => 10]);
     $ins = fn(string $n, string $ph, string $card, string $role, ?string $badge, ?string $email = null) =>
         (function () use ($n, $ph, $card, $role, $badge, $email, $hash) {
             q('INSERT INTO users (full_name, phone, ghana_card, email, password_hash, role, officer_badge) VALUES (?,?,?,?,?,?,?)', [$n, $ph, $card, $email, $hash, $role, $badge]);
