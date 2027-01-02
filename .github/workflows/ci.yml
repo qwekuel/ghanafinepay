@@ -40,3 +40,33 @@ jobs:
       - run: curl -fsS http://localhost:8080/login.php | grep -q "Academic pilot"
       - if: failure()
         run: docker compose logs
+
+  # The online setup: real MySQL, a port chosen by the host, and nobody typing commands
+  hosted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker build -q -t gfp .
+          docker network create n
+          docker run -d --name db --network n -e MYSQL_ROOT_PASSWORD=db-secret -e MYSQL_DATABASE=railway mysql:9
+          docker run -d --name web --network n -p 8099:8081 -e PORT=8081 -e APP_ENV=hosted -e COOKIE_SECURE=1 \
+            -e DB_HOST=db -e DB_NAME=railway -e DB_USER=root -e DB_PASSWORD=db-secret -e DEMO_MODE=1 -e PILOT_SHOW_CODES=1 \
+            -e SITE_PASSWORD=site-password-ci -e SEED_PASSWORD=seed-password-ci -e ANPR_API_KEY=camera-key-for-ci-only-123 gfp
+          for i in $(seq 60); do curl -fs http://localhost:8099/gate.php >/dev/null && break; sleep 2; done
+          curl -fs http://localhost:8099/gate.php | grep -q "Student project demo"
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:8099/login.php)" = "http://localhost:8099/gate.php"
+          curl -fs -X POST http://localhost:8099/api/anpr/detect -H 'x-api-key: camera-key-for-ci-only-123' -H 'Content-Type: application/json' -d '{"plate_number":"GX-1111-22","location":"Test road"}' | grep -q '"duplicate":false'
+          docker exec web php -r 'require "config/db.php"; $n = q_one("SELECT COUNT(*) AS n FROM users")["n"]; echo "$n accounts\n"; exit($n > 0 ? 0 : 1);'
+          docker restart web && sleep 8
+          docker logs web 2>&1 | grep -q "Accounts already exist"
+      # Every test again, this time on MySQL
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: pdo_mysql }
+      - run: |
+          docker run -d --name testdb -p 3307:3306 -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -e MYSQL_ROOT_HOST=% mysql:9
+          for i in $(seq 60); do docker exec testdb mysqladmin ping -h127.0.0.1 --silent && break; sleep 2; done; sleep 5
+          composer install --no-interaction --no-progress
+          DB_HOST=127.0.0.1 DB_PORT=3307 DB_USER=root composer test
+      - if: failure()
+        run: docker logs web; docker logs db | tail -20
