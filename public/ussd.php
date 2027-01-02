@@ -19,7 +19,7 @@ render_header('USSD demo · GhanaFinePay', current_user());
 ?>
 <div class="wrap" style="max-width:420px">
   <h1 class="title">USSD demo</h1>
-  <p class="lead">Simulated feature phone. *713*45# is an example code, not a live one.</p>
+  <p class="lead">Simulated feature phone. There is no live short code.</p>
   <div class="glass pad">
     <?php if ($screen !== null): ?><div class="ussd" role="status" id="ussd-screen"><?= e($screen) ?></div><?php endif; ?>
     <form method="post" action="<?= e(u('/ussd.php')) ?>"><?= csrf_field() ?>
@@ -29,7 +29,7 @@ render_header('USSD demo · GhanaFinePay', current_user());
         <button class="btn btn-primary btn-block">Send</button>
       <?php else: ?>
         <label class="field"><span>Phone number</span><input class="input" name="phone" required inputmode="numeric" value="<?= e($phone) ?>"></label>
-        <button class="btn btn-primary btn-block">Dial *713*45#</button>
+        <button class="btn btn-primary btn-block">Open the menu</button>
       <?php endif; ?>
     </form>
   </div>

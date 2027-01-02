@@ -61,7 +61,7 @@ curl -X POST http://localhost:8080/api/anpr/detect -H "Content-Type: application
 See [HOSTING.md](HOSTING.md). Never host it with the local `.env`.
 
 ## USSD
-`ussd.php` simulates a phone. `POST /api/ussd?key=<USSD_KEY>` answers in Africa's Talking's format, but has not been tested against their gateway. `*713*45#` is only an example code.
+`ussd.php` simulates a phone. `POST /api/ussd?key=<USSD_KEY>` answers in Africa's Talking's format, but has not been tested against their gateway.
 
 ## Account security
 - Phone confirmed by one-time code; password reset the same way. In the pilot the code is shown on screen (`PILOT_SHOW_CODES=1`), but never for staff. Officers get a temporary password from the admin.
