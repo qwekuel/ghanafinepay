@@ -13,8 +13,8 @@ echo json_encode([
     'background_color' => '#060a09',
     'theme_color' => '#060a09',
     'icons' => [
-        ['src' => u('/icons/icon-192.png'), 'sizes' => '192x192', 'type' => 'image/png'],
-        ['src' => u('/icons/icon-512.png'), 'sizes' => '512x512', 'type' => 'image/png'],
-        ['src' => u('/icons/maskable-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+        ['src' => u('/assets/icons/icon-192.png'), 'sizes' => '192x192', 'type' => 'image/png'],
+        ['src' => u('/assets/icons/icon-512.png'), 'sizes' => '512x512', 'type' => 'image/png'],
+        ['src' => u('/assets/icons/maskable-512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
     ],
 ], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);

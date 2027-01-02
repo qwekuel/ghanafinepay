@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#07090a">
 <link rel="manifest" href="<?= u('/manifest.php') ?>">
-<link rel="icon" type="image/png" href="<?= u('/icons/icon-192.png') ?>">
-<link rel="apple-touch-icon" href="<?= u('/icons/apple-touch-icon.png') ?>">
+<link rel="icon" type="image/png" href="<?= u('/assets/icons/icon-192.png') ?>">
+<link rel="apple-touch-icon" href="<?= u('/assets/icons/apple-touch-icon.png') ?>">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
