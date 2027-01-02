@@ -106,7 +106,8 @@ final class HostedTest extends TestCase
     public function testDatabaseProblemShowsNoDetails(): void
     {
         $this->start(['DB_PORT' => '1']);
-        [$status, $body] = $this->call('/gate.php', ['password' => 'anything']);
+        preg_match('/name="_csrf" value="([^"]+)"/', $this->call('/gate.php')[2], $m);
+        [$status, , $body] = $this->call('/gate.php', ['_csrf' => $m[1] ?? '', 'site_password' => 'anything']);
         self::assertSame(503, $status);
         self::assertStringContainsString('database is not ready', $body);
         foreach (['PDO', 'SQLSTATE', 'Stack trace', '.php'] as $detail) self::assertStringNotContainsString($detail, $body);

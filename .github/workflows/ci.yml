@@ -53,7 +53,7 @@ jobs:
             -e DB_HOST=db -e DB_NAME=railway -e DB_USER=root -e DB_PASSWORD=db-secret -e DEMO_MODE=1 -e PILOT_SHOW_CODES=1 \
             -e SITE_PASSWORD=site-password-ci -e SEED_PASSWORD=seed-password-ci -e ANPR_API_KEY=camera-key-for-ci-only-123 gfp
           for i in $(seq 60); do curl -fs http://localhost:8099/gate.php >/dev/null && break; sleep 2; done
-          test "$(curl -s -o /dev/null -w '%{http_code}' -d password=x http://localhost:8099/gate.php)" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8099/api/health)" = 500
           docker run -d --name db --network n -e MYSQL_ROOT_PASSWORD=db-secret -e MYSQL_DATABASE=railway mysql:9
           for i in $(seq 90); do docker logs web 2>&1 | grep -q "Database ready" && break; sleep 2; done
           docker logs web 2>&1 | grep "Test data added"
