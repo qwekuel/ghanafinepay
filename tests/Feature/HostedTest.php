@@ -102,4 +102,13 @@ final class HostedTest extends TestCase
         self::assertStringContainsString('SITE_PASSWORD, ANPR_API_KEY', $text);
         self::assertSame(401, $this->call('/api/anpr/detect', [], ['x-api-key: change_me_camera_key'])[0]);
     }
+
+    public function testDatabaseProblemShowsNoDetails(): void
+    {
+        $this->start(['DB_PORT' => '1']);
+        [$status, $body] = $this->call('/gate.php', ['password' => 'anything']);
+        self::assertSame(503, $status);
+        self::assertStringContainsString('database is not ready', $body);
+        foreach (['PDO', 'SQLSTATE', 'Stack trace', '.php'] as $detail) self::assertStringNotContainsString($detail, $body);
+    }
 }

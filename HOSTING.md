@@ -14,6 +14,9 @@ The site sets itself up: it connects to the database, creates the tables and loa
    `SITE_PASSWORD` (10 characters or more), `SEED_PASSWORD` (10 or more, different) and `ANPR_API_KEY` (20 or more).
 6. Deploy the changes, wait for the green status, and open the address. It must ask for the site password.
 
+**"The database is not ready yet":** the site cannot reach MySQL. Check that the MySQL service is running and that the `DB_` variables show real values. The deploy log gives the reason, and says "Database ready." once it works.
+**Using a fork:** open your fork on GitHub and choose Sync fork > Update branch to get new changes.
+
 **Reset the sample data:** add the variable `RESET_DEMO` with the value `1`, deploy, then delete the variable and deploy again. This erases everything.
 **Update:** Railway deploys again by itself when `main` changes.
 

@@ -28,9 +28,23 @@ function open_site(): void {
     setcookie(SITE_COOKIE, $expires . '.' . site_signature($expires), ['expires' => (int) $expires, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
 }
 
+/** Visitors get a short message; the details go to the server log only. */
+function hide_errors(): void {
+    ini_set('display_errors', '0');
+    set_exception_handler(static function (Throwable $e): void {
+        error_log((string) $e);
+        // 2002/2006: no answer, 1045: wrong login, 1049: no such database, 1146: tables not created yet
+        $waiting = $e instanceof PDOException && preg_match('/\[(2002|2006|1045|1049)\]|42S02/', $e->getMessage());
+        if (!headers_sent()) { http_response_code($waiting ? 503 : 500); header('Content-Type: text/plain; charset=utf-8'); }
+        echo $waiting ? "The database is not ready yet. Wait a minute and reload.\nIf this stays, check the MySQL service, the DB_ settings and the deploy log."
+            : 'Something went wrong. Please try again.';
+    });
+}
+
 /** The camera, USSD and Paystack addresses are left out: each checks its own key. */
 function require_site_password(): void {
     if (!hosted() || PHP_SAPI === 'cli') return;
+    hide_errors();
     header('X-Robots-Tag: noindex, nofollow');
     header('Strict-Transport-Security: max-age=86400');
     $page = $_SERVER['SCRIPT_NAME'] ?? '';
