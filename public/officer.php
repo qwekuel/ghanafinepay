@@ -266,7 +266,7 @@ render_header('Officer desk · GhanaFinePay', $user);
           <?= $lookup['vehicle']['owner_id'] ? 'Registered to ' . e($lookup['vehicle']['full_name']) : 'Not registered to an owner yet' ?> · offences in last 24 months: <?= offence_count_24m((int) $lookup['vehicle']['vehicle_id']) - 1 ?></p>
         <?php if (!$lookup['fines']): ?><p class="meta">No fines on record.</p><?php else: ?>
         <div class="tablewrap"><table><thead><tr><th>Ticket</th><th>Offence</th><th>Location</th><th>GH¢</th><th>Status</th><th>Due</th><th>Source</th></tr></thead><tbody>
-          <?php foreach ($lookup['fines'] as $f): ?><tr><td><?= e($f['ticket_number'] ?? 'In review') ?></td><td><?= e($f['offence_type']) ?></td><td><?= e($f['location']) ?></td><td><?= e((string) (float) $f['fine_amount']) ?></td><td><?= is_overdue($f, $now) ? '<span class="badge OVERDUE">OVERDUE</span>' : badge($f['fine_status']) ?></td><td><?= $f['fine_status'] === 'UNPAID' ? e(fmt_date($f['due_date'])) : '-' ?></td><td><?= e($f['source']) ?></td></tr><?php endforeach; ?>
+          <?php foreach ($lookup['fines'] as $f): ?><tr><td><?= e($f['ticket_number'] ?? ($f['fine_status'] === 'REVIEW' ? 'In review' : 'No ticket')) ?></td><td><?= e($f['offence_type']) ?></td><td><?= e($f['location']) ?></td><td><?= e((string) (float) $f['fine_amount']) ?></td><td><?= is_overdue($f, $now) ? '<span class="badge OVERDUE">OVERDUE</span>' : badge($f['fine_status']) ?></td><td><?= $f['fine_status'] === 'UNPAID' ? e(fmt_date($f['due_date'])) : '-' ?></td><td><?= e($f['source']) ?></td></tr><?php endforeach; ?>
         </tbody></table></div><?php endif; ?>
       <?php endif; ?>
     </div>
@@ -366,7 +366,7 @@ render_header('Officer desk · GhanaFinePay', $user);
       <thead><tr><th>Ticket</th><th>Plate</th><th>Offence</th><th>Location</th><th>GH¢</th><th>Status</th><th>Source</th></tr></thead>
       <tbody>
         <?php foreach ($recent as $f): ?>
-          <tr><td><?= e($f['ticket_number'] ?? 'In review') ?></td><td><?= e($f['plate_number']) ?></td><td><?= e($f['offence_type']) ?></td><td><?= e($f['location']) ?></td><td><?= e((string) (float) $f['fine_amount']) ?></td><td><?= badge($f['fine_status']) ?></td><td><?= e($f['source']) ?></td></tr>
+          <tr><td><?= e($f['ticket_number'] ?? ($f['fine_status'] === 'REVIEW' ? 'In review' : 'No ticket')) ?></td><td><?= e($f['plate_number']) ?></td><td><?= e($f['offence_type']) ?></td><td><?= e($f['location']) ?></td><td><?= e((string) (float) $f['fine_amount']) ?></td><td><?= badge($f['fine_status']) ?></td><td><?= e($f['source']) ?></td></tr>
         <?php endforeach; ?>
       </tbody>
     </table></div>

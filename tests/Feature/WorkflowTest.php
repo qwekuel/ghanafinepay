@@ -156,6 +156,7 @@ final class WorkflowTest extends TestCase
         self::assertStringContainsString('40% sure, check the image', $officer->get('/officer.php'));
         $officer->post('/officer.php', ['action' => 'reject_review', 'fine_id' => $id]);
         self::assertSame(['CANCELLED', null], [$this->reload($id)['fine_status'], $this->reload($id)['ticket_number']]);
+        self::assertStringContainsString('No ticket', $officer->get('/officer.php'));
     }
 
     public function testUnreviewedDetectionsNeverRaiseThePenalty(): void
